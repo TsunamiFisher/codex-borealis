@@ -18,7 +18,7 @@
 
 </div>
 
-> **Windows 公测版** · [快速开始](#快速开始) · [更新记录](./CHANGELOG.md)
+> **Windows 公测版** · [**下载 `v0.7.0-beta.2` 成品包（.zip）**](https://github.com/TsunamiFisher/codex-borealis/releases/tag/v0.7.0-beta.2) · [快速开始](#快速开始) · [更新记录](./CHANGELOG.md)
 >
 > 从 beta.1 升级时，先在旧目录运行 `Stop-Borealis.cmd`，再把新版本解压到单独的目录。
 
@@ -43,12 +43,12 @@
 
 <table>
   <tr>
-    <td align="center" width="50%">
+    <td align="center" valign="top" width="50%">
       <img src="./docs/media/preview-home-light.webp" alt="暖陶阳光浅色首页与近 7 天活跃热力图" />
       <br />
       <sub><b>暖陶阳光（浅色）</b> · 5 个 3D 陶瓷摆件与近 7 天活跃脉搏热力图</sub>
     </td>
-    <td align="center" width="50%">
+    <td align="center" valign="top" width="50%">
       <img src="./docs/media/preview-home-dark.webp" alt="深海极光夜与 7 页设置抽屉" />
       <br />
       <sub><b>深海极光夜（深色）</b> · 7 页陶瓷设置抽屉</sub>
@@ -72,7 +72,7 @@
 - **Node.js 22+**（零第三方依赖，无需 `npm install`）
 
 ### 一键启动（推荐）
-1. 下载 `Codex-Borealis-0.7.0-beta.2-Windows.zip`，完整解压后进入项目目录。保留 `bin/`、`src/`、`vendor/` 和两个脚本的相对位置。也可以直接克隆本仓库。
+1. 下载 [`Codex-Borealis-0.7.0-beta.2-Windows.zip`](https://github.com/TsunamiFisher/codex-borealis/releases/tag/v0.7.0-beta.2)，完整解压后进入项目目录。保留 `bin/`、`src/`、`vendor/` 和两个脚本的相对位置。也可以直接克隆本仓库。
 2. **如果你之前已经普通打开了 Codex**，请先彻底退出 Codex（含右下角系统托盘图标），避免未开启本地调试口导致无法接入。
 3. 双击 **`Start-Borealis.cmd`**，会自动拉起 Codex 桌面端并启用 Borealis。
 4. 想退出并还原原版 Codex（或恢复旧 Prism）时，双击 **`Stop-Borealis.cmd`** 即可。
