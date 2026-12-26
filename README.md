@@ -18,7 +18,7 @@
 
 </div>
 
-> **Windows public beta** · [Quick start](#quick-start) · [Release notes](./CHANGELOG.md)
+> **Windows public beta** · [**Download `v0.7.0-beta.2` (.zip)**](https://github.com/TsunamiFisher/codex-borealis/releases/tag/v0.7.0-beta.2) · [Quick start](#quick-start) · [Release notes](./CHANGELOG.md)
 >
 > Upgrading from beta.1? Run `Stop-Borealis.cmd` in the old folder before extracting the new version to a separate folder.
 
@@ -43,12 +43,12 @@ The animation and home previews use the Borealis theme in a test window with a s
 
 <table>
   <tr>
-    <td align="center" width="50%">
+    <td align="center" valign="top" width="50%">
       <img src="./docs/media/preview-home-light.webp" alt="Warm Terracotta Light Home & 7-Day Activity Pulse Heatmap" />
       <br />
       <sub><b>Warm Terracotta (Light)</b> · 5 Ceramic Sculptures &amp; 7-Day Circadian Heatmap</sub>
     </td>
-    <td align="center" width="50%">
+    <td align="center" valign="top" width="50%">
       <img src="./docs/media/preview-home-dark.webp" alt="Deep Night Studio & 7-Tab Settings Drawer" />
       <br />
       <sub><b>Deep Night (Dark)</b> · 7-Tab Settings Drawer</sub>
@@ -72,7 +72,7 @@ The animation and home previews use the Borealis theme in a test window with a s
 - **Node.js 22+** (zero external npm dependencies required)
 
 ### One-Click Launch (Recommended)
-1. Download `Codex-Borealis-0.7.0-beta.2-Windows.zip` and extract the entire folder. Keep `bin/`, `src/` and `vendor/` next to both scripts. You can also use a checkout of this repository.
+1. Download [`Codex-Borealis-0.7.0-beta.2-Windows.zip`](https://github.com/TsunamiFisher/codex-borealis/releases/tag/v0.7.0-beta.2) and extract the entire folder. Keep `bin/`, `src/` and `vendor/` next to both scripts. You can also use a checkout of this repository.
 2. **If Codex Desktop is already open in normal mode**, quit it completely first (including the system tray icon) so it can launch with a local loopback debugging port.
 3. Double-click **`Start-Borealis.cmd`** to launch Codex Desktop and attach Borealis automatically.
 4. To stop the daemon and immediately restore native Codex (or Codex Prism), double-click **`Stop-Borealis.cmd`**.
