@@ -1,0 +1,46 @@
+Codex Borealis — Third-Party & Upstream Notices
+===============================================
+
+Codex Borealis is an unofficial, community-maintained port of the Borealis
+ceramic theme for OpenAI Codex Desktop, released under GNU General Public
+License v3.0 (GPL-3.0-only).
+
+Disclaimer:
+This project is NOT affiliated with, endorsed by, or connected to OpenAI,
+RMvdesi, or Google LLC. Product names ("Codex", "Antigravity", etc.) are used
+strictly to describe compatibility. No proprietary OpenAI icons or binaries
+are redistributed in this repository.
+
+Upstream & Vendored Components:
+1. RMvdesi / prism-borealis-console (v0.2.3)
+   - Repository: https://github.com/RMvdesi/prism-borealis-console
+   - License: GNU General Public License v3.0 (GPL-3.0-only)
+   - Included under vendor/borealis/: WebGL2 aurora orb, fluid stage, 3D props
+     engines, ceramic audio synthesizer, home stage modules, and base CSS.
+   - Modifications (2026-12-26): Adapted to OpenAI Codex Desktop via an
+     isolated host adapter, full-window 4x2 light/dark conversation & sidebar
+     skin, live Codex quota & 7d/30d/26w heatmap usage islands, ported ambient
+     Poisson dot-field & fluid wave, WebGL2 mini aurora action orb, celebrate
+     micro-feedback FX, orb lite mode, persistent preferences, selectable
+     frame-rate modes, one original procedural 3D ceramic sculpture
+     (`gpt_blossom`), and standalone / Codex Prism coexistence runtime.
+
+2. Google Sans Flex (vendor/borealis/assets/google-sans-flex-latin-full-normal.woff2)
+   - License: SIL Open Font License 1.1 (https://openfontlicense.org/)
+
+3. Surface & Micro-Pile PBR Maps (vendor/borealis/assets/velvet_micro_*_2k.webp)
+   - Source: ambientCG / Poly Haven (via upstream Borealis v0.2.3)
+   - License: CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/)
+
+4. Standalone Windows CDP & Codex App-Server Integration Patterns
+   - Inspired by & adapted from codex-quota-capsule (MIT License) for loopback
+     CDP discovery, Job-Object-safe detached Windows startup, and official
+     Codex app-server quota/usage JSON-RPC queries.
+
+5. Three.js (r187), included in the upstream 3D props engine.
+   - MIT license. See LICENSE-Three.txt.
+   - Source: https://github.com/mrdoob/three.js/tree/r187
+
+Additional texts: OFL-GoogleSansFlex.txt (Google Sans Flex),
+LICENSE-ContextViewer.txt (Codex Context Viewer / codex-quota-capsule).
+Local adaptation updated 2026-12-26 for the beta.2 lifecycle and usage fixes.

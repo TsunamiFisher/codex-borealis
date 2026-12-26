@@ -1,0 +1,141 @@
+/* GPL-3.0-only • Full-window Borealis ceramic theme for Codex sidebar & conversations. */
+html[data-br-palette]{
+ --br-bg:#f8f2eb;--br-side:#f0e7de;--br-ink:#2b2421;--br-card:#fffdfa;--br-ac:#b45327;--br-soft:#f1ddcc;--br-hi:#fff;
+ --br-code:#f3eae0;--br-code-line:color-mix(in srgb,var(--br-ink) 9%,transparent);
+ --br-muted:color-mix(in srgb,var(--br-ink) 68%,var(--br-bg));--br-dim:color-mix(in srgb,var(--br-ink) 59%,var(--br-bg));
+ --br-hover:color-mix(in srgb,var(--br-ink) 6%,transparent);--br-line:color-mix(in srgb,var(--br-ink) 10%,transparent);
+ --br-lift:color-mix(in srgb,var(--br-ink) 4%,var(--br-card));
+ --cp-bg:var(--br-bg);--cp-card:var(--br-card);--cp-panel:var(--br-card);--cp-ink:var(--br-ink);--cp-muted:var(--br-muted);--cp-dim:var(--br-dim);--cp-side:var(--br-side);--cp-hover:var(--br-hover);--cp-tint:var(--br-ac);--cp-line:var(--br-line);--cp-radius:22px;--cp-duration:180ms;--cp-shade:#21100917;--cp-sheen:#fff2;
+ --codex-base-surface:var(--br-bg)!important;--codex-base-ink:var(--br-ink)!important;--codex-base-accent:var(--br-ac)!important;
+ --codex-titlebar-tint:var(--br-side)!important;
+ --color-surface:var(--br-bg)!important;--color-surface-canvas:var(--br-bg)!important;--color-surface-card:var(--br-card)!important;
+ --color-surface-secondary:var(--br-lift)!important;--color-surface-tertiary:var(--br-soft)!important;
+ --color-surface-elevated:var(--br-card)!important;--color-surface-elevated-secondary:var(--br-lift)!important;
+ --color-text:var(--br-ink)!important;--color-text-primary:var(--br-ink)!important;--color-text-emphasis:var(--br-ink)!important;
+ --color-text-secondary:var(--br-muted)!important;--color-text-tertiary:var(--br-dim)!important;
+ --color-token-text-primary:var(--br-ink)!important;--color-token-text-secondary:var(--br-muted)!important;
+ --color-background-panel:var(--br-side)!important;--color-background-composer-surface:var(--br-card)!important;
+ --color-background-composer-action-bar:var(--br-card)!important;--composer-layout-surface-background:var(--br-card)!important;
+ --color-background-primary:var(--br-bg)!important;--color-background-secondary:var(--br-card)!important;--color-background-tertiary:var(--br-lift)!important;
+ --color-background-dot-message:var(--br-card)!important;
+ --color-border:var(--br-line)!important;--color-secondary-ghost-hover:var(--br-hover)!important;
+ --app-color-background-surface:var(--br-bg)!important;--app-color-background-surface-under:var(--br-side)!important;
+ --app-color-background-card:var(--br-card)!important;--app-color-background-control:var(--br-lift)!important;
+ --app-color-background-elevated-primary:var(--br-card)!important;--app-color-background-elevated-secondary:var(--br-lift)!important;
+ --app-color-text-foreground:var(--br-ink)!important;--app-color-text-foreground-secondary:var(--br-muted)!important;--app-color-text-foreground-tertiary:var(--br-dim)!important;
+ --app-color-background-application-menu:var(--br-side)!important;--color-codex-application-menu:var(--br-side)!important;--app-color-foreground-application-menu:var(--br-ink)!important
+}
+html[data-br-palette=lilac_mint]{--br-bg:#f6f2fb;--br-side:#ebe5f6;--br-ink:#2b233b;--br-card:#fffcff;--br-ac:#7552ac;--br-soft:#e8dcf6;--br-code:#eee8f7;--br-hi:#fff;color-scheme:light}
+html[data-br-palette=porcelain]{--br-bg:#eff8f3;--br-side:#e2f0e9;--br-ink:#19372f;--br-card:#fbfffd;--br-ac:#16775f;--br-soft:#d3ede2;--br-code:#e5f2ec;--br-hi:#fff;color-scheme:light}
+html[data-br-palette=deep_night][data-br-polarity=light]{--br-bg:#f4f7fa;--br-side:#ebf0f5;--br-ink:#15202b;--br-card:#ffffff;--br-ac:#2b76a8;--br-soft:#dceaf6;--br-code:#e6edf4;--br-hi:#fff;--cp-shade:#13223217;color-scheme:light}
+html[data-br-palette=terracotta][data-br-polarity=dark]{--br-bg:#1c1816;--br-side:#151211;--br-ink:#f5efea;--br-card:#25201d;--br-ac:#e6915c;--br-soft:#35251c;--br-code:#191513;--br-hi:#151211;--cp-shade:#0005;color-scheme:dark}
+html[data-br-palette=lilac_mint][data-br-polarity=dark]{--br-bg:#1a1721;--br-side:#131118;--br-ink:#f2eff9;--br-card:#231f2c;--br-ac:#a98ef5;--br-soft:#2b2240;--br-code:#17141d;--br-hi:#131118;--cp-shade:#0005;color-scheme:dark}
+html[data-br-palette=porcelain][data-br-polarity=dark]{--br-bg:#161d1b;--br-side:#101514;--br-ink:#edf5f2;--br-card:#1e2724;--br-ac:#5ec4a6;--br-soft:#1a302a;--br-code:#131a18;--br-hi:#101514;--cp-shade:#0005;color-scheme:dark}
+html[data-br-palette=deep_night]:not([data-br-polarity=light]),
+html[data-br-palette=deep_night][data-br-polarity=dark]{--br-bg:#0d1322;--br-side:#090e1b;--br-ink:#e9efff;--br-card:#182237;--br-ac:#75d7ec;--br-soft:#1c3450;--br-code:#121b2e;--br-hi:#0a1220;--cp-shade:#0004;color-scheme:dark}
+/* Safety net: hide any legacy Codex Prism overlays if still present in the DOM. */
+html[data-br-palette] :is(#codex-prism-mascot-host,#codex-prism-wallpaper-layer,.cp-atmosphere,.cp-glass-light,.cp-prism-rim-cv,#codex-prism-lens-defs,.cp-dual-stage,.cp-smooth-caret,#codex-prism-lens,.cp-task-flow){display:none!important}
+html[data-br-palette] #root{color:var(--br-ink)}
+html[data-br-palette] #root :is([data-app-shell-frame],[data-app-shell-workspace-row]>aside:has([data-sidebar-navigation-root]),[data-sidebar-navigation-root],[data-app-shell-left-panel-appearance]){
+ background:var(--br-side)!important;color:var(--br-ink)
+}
+html[data-br-palette] #root [data-app-shell-main-surface]{background:var(--br-bg)!important;border-color:var(--br-line)!important;box-shadow:0 0 0 1px var(--br-line)}
+html[data-br-palette] #root [data-app-shell-main-surface] [data-app-shell-titlebar]{color:var(--br-ink);background-color:var(--br-bg)}
+html[data-br-palette] #root [data-sidebar-navigation-root] .sidebar-item{border-radius:13px!important;position:relative}
+html[data-br-palette] #root [data-sidebar-navigation-root] .sidebar-item:hover{background-color:var(--br-hover)!important}
+html[data-br-palette] #root [data-sidebar-navigation-root] .sidebar-item:is([aria-current=page],[data-app-action-sidebar-thread-selected=true]){background:var(--br-card)!important;color:var(--br-ink)!important;box-shadow:0 2px 6px -2px var(--cp-shade)}
+html[data-br-mark] #root [data-sidebar-navigation-root] .sidebar-item[data-app-action-sidebar-thread-selected=true]::before{
+ content:"";position:absolute;left:2px;height:46%;width:3px;top:27%;background:var(--br-ac);border-radius:4px;pointer-events:none
+}
+html[data-br-bubble] #root [data-user-message-bubble]{background:var(--br-soft)!important;color:var(--br-ink)!important;border-radius:20px 20px 6px 20px!important;border-color:transparent!important;box-shadow:0 1px 3px color-mix(in srgb,var(--br-ink) 6%,transparent)}
+html[data-br-palette] #root [data-markdown-text-style] pre{border-radius:15px!important;border:1px solid var(--br-code-line)!important;background:var(--br-code)!important}
+html[data-br-palette] #root [data-markdown-text-style] :not(pre)>code{background:color-mix(in srgb,var(--br-ac) 10%,transparent);border-radius:6px;padding:1px 5px}
+html[data-br-palette] #root [data-composer-placement=thread] [data-composer-surface-variant]{
+ background:var(--br-card)!important;color:var(--br-ink)!important;border:1px solid var(--br-line)!important;border-radius:24px!important
+}
+html[data-br-raised] #root [data-composer-placement=thread] [data-composer-surface-variant]{box-shadow:0 12px 30px -11px var(--cp-shade),0 1px 4px #1b11100a!important}
+html[data-br-palette] #root [data-composer-placement=thread] [data-composer-surface-variant]:focus-within{
+ border-color:color-mix(in srgb,var(--br-ac) 42%,transparent)!important;box-shadow:0 0 0 2px color-mix(in srgb,var(--br-ac) 14%,transparent)!important
+}
+html[data-br-palette] #root [data-composer-placement=thread] :is([contenteditable=true],textarea){color:var(--br-ink)!important;caret-color:var(--br-ac)!important}
+html[data-br-palette] #root [data-composer-placement=thread] button[aria-haspopup=menu]:hover{background-color:var(--br-hover)!important}
+/* Adapt Codex "dot" embedded messaging view (overrides inline theme vars written by React on its wrapper). */
+html[data-br-palette] #root :is(.messaging-root,:has(> .messaging-root),div[style*="--color-background-primary"]){
+ --color-background-primary:var(--br-bg)!important;
+ --color-background-secondary:var(--br-card)!important;
+ --color-background-tertiary:var(--br-lift)!important;
+ --color-background-inverse:var(--br-ink)!important;
+ --color-background-info:var(--br-soft)!important;
+ --color-background-disabled:color-mix(in srgb,var(--br-ink) 5%,transparent)!important;
+ --color-background-dot-message:var(--br-card)!important;
+ --color-text-primary:var(--br-ink)!important;
+ --color-text-secondary:var(--br-muted)!important;
+ --color-text-tertiary:var(--br-dim)!important;
+ --color-text-inverse:var(--br-hi)!important;
+ --color-text-ghost:var(--br-dim)!important;
+ --color-text-disabled:var(--br-dim)!important;
+ --color-text-info:var(--br-ac)!important;
+ --color-border-primary:var(--br-line)!important;
+ --color-border-secondary:var(--br-line)!important;
+ --color-border-tertiary:var(--br-line)!important;
+ --color-border-inverse:var(--br-ink)!important;
+ --color-border-info:var(--br-ac)!important;
+ --color-ring-primary:var(--br-ac)!important;
+ --color-ring-secondary:var(--br-ac)!important;
+ --color-ring-inverse:var(--br-ac)!important;
+ --color-ring-info:var(--br-ac)!important;
+ --orbit-message-link-color:var(--br-ac)!important;
+ --orbit-reaction-underlay:var(--br-card)!important;
+ --orbit-call-background:var(--br-ac)!important;
+ --orbit-call-foreground:var(--br-hi)!important;
+ --messaging-outgoing-background:color-mix(in srgb,var(--br-ink) 8%,var(--br-bg))!important;
+ --messaging-outgoing-foreground:var(--br-ink)!important;
+ --messaging-send-background:var(--br-ac)!important;
+ --messaging-send-foreground:var(--br-hi)!important
+}
+html[data-br-palette][data-br-bubble] #root :is(.messaging-root,:has(> .messaging-root),div[style*="--color-background-primary"]){
+ --messaging-outgoing-background:var(--br-soft)!important;
+ --messaging-outgoing-foreground:var(--br-ink)!important
+}
+html[data-br-palette][data-br-polarity=light] #root .messaging-root,
+html[data-br-palette]:not([data-br-polarity]):not([data-br-palette=deep_night]) #root .messaging-root{color-scheme:light!important}
+html[data-br-palette][data-br-polarity=dark] #root .messaging-root,
+html[data-br-palette=deep_night]:not([data-br-polarity=light]) #root .messaging-root{color-scheme:dark!important}
+html[data-br-palette] #root .messaging-root,
+html[data-br-palette] #root .messaging-root .thread-pane{background:var(--br-bg)!important;color:var(--br-ink)!important}
+html[data-br-palette] #root .messaging-root .message-row:not(.self):not(.assistant) .message-bubble,
+html[data-br-palette] #root .messaging-root .incoming-message-surface{
+ background:var(--br-card)!important;color:var(--br-ink)!important;
+ border:1px solid color-mix(in srgb,var(--br-ink) 7%,transparent)!important;
+ box-shadow:0 1px 3px color-mix(in srgb,var(--br-ink) 5%,transparent)
+}
+html[data-br-palette][data-br-bubble] #root .messaging-root .message-row.self:not(.assistant) .message-bubble{
+ background:var(--br-soft)!important;color:var(--br-ink)!important;
+ border-radius:20px 20px 6px 20px!important;
+ box-shadow:0 1px 3px color-mix(in srgb,var(--br-ink) 6%,transparent)
+}
+html[data-br-palette] #root .messaging-root .message-row:not(.self) a{color:var(--br-ac)!important;text-decoration-color:color-mix(in srgb,var(--br-ac) 45%,transparent)!important}
+html[data-br-palette] #root .messaging-root .message-markdown code{background:var(--br-code)!important;color:var(--br-ink)!important}
+html[data-br-palette] #root .messaging-root .message-code-block{background:var(--br-code)!important;border-color:var(--br-code-line)!important}
+html[data-br-palette] #root .messaging-root [data-dot-request-card]{background:var(--br-card)!important;border-color:var(--br-line)!important;color:var(--br-ink)!important}
+html[data-br-palette] #root .messaging-root [data-composer-surface-variant]{
+ background:var(--br-card)!important;color:var(--br-ink)!important;border:1px solid var(--br-line)!important;border-radius:24px!important
+}
+html[data-br-palette][data-br-raised] #root .messaging-root [data-composer-surface-variant]{
+ box-shadow:0 12px 30px -11px var(--cp-shade),0 1px 4px #1b11100a!important
+}
+html[data-br-palette] #root .messaging-root [data-composer-surface-variant]:focus-within{
+ border-color:color-mix(in srgb,var(--br-ac) 42%,transparent)!important;
+ box-shadow:0 0 0 2px color-mix(in srgb,var(--br-ac) 14%,transparent)!important
+}
+html[data-br-palette] #root .messaging-root :is(.ProseMirror,[contenteditable=true],textarea){color:var(--br-ink)!important;caret-color:var(--br-ac)!important}
+html[data-br-palette] #root .messaging-root .composer-wrap:not([data-has-composer-surface]){border-bottom-color:var(--br-bg)!important}
+html[data-br-palette] #root .messaging-root .file-drop-overlay{background:color-mix(in srgb,var(--br-bg) 94%,transparent)!important;color:var(--br-ink)!important;border-color:var(--br-line)!important}
+html[data-br-palette] header[data-codex-prism-titlebar-anchor]{padding-inline-end:calc(var(--spacing-token-safe-header-right,0px) + 42px)!important}
+html[data-br-palette] ::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--br-ink) 18%,transparent);border-radius:99px}
+html[data-br-palette] ::-webkit-scrollbar-thumb:hover{background:color-mix(in srgb,var(--br-ink) 32%,transparent)}
+@media(prefers-reduced-motion:no-preference){
+ html[data-br-palette] #root :is([data-app-shell-frame],[data-sidebar-navigation-root],[data-app-shell-main-surface],[data-user-message-bubble],[data-composer-placement=thread] [data-composer-surface-variant],.messaging-root,.messaging-root .thread-pane,.messaging-root .message-bubble,.messaging-root [data-composer-surface-variant]){
+  transition:color .23s ease,background-color .28s ease,border-color .22s ease,box-shadow .25s ease
+ }
+}

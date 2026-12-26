@@ -1,0 +1,382 @@
+// GPL-3.0-only • Borealis full 7-tab settings drawer with persistence, FPS modes & ceramic audio.
+function installSettings({ w, d, h, box, stage, on, prefs: p, ac, read, pause, wake, toggle, resetStage, onPolarityChange, onOrbModeChange, onHostPrefsChange, persist, playAudio, setAudioEnabled }) {
+  const N = (c, t, tag = 'div') => el(d, tag, 'cb-' + c, t);
+  const add = (n, ...xs) => { n.append(...xs); return n; };
+
+  const paths = {
+    close: 'M6 6l12 12M6 18L18 6',
+    check: 'M5 12l5 5 9-10',
+    next: 'M9 6l6 6-6 6',
+    look: 'M12 3a9 9 0 1 0 0 18c3 0 1-3 1-4 0-3 8 1 8-6 0-4-4-8-9-8ZM7 12h.4M10 8h.4M15 8h.4M17 11h.4',
+    themes: 'M3 5q0-2 2-2h3q2 0 2 2v12a3.5 3.5 0 1 1-7 0ZM10 9l5-5 5 5-11 11M15 14h6v7H7M6.5 17h.1',
+    walls: 'M5 4h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V6q0-2 2-2ZM3 16l5-5 5 5 3-3 5 5M16 8a1 1 0 1 0 0 .1',
+    desk: 'M4 4h16q1 0 1 1v14q0 1-1 1H4q-1 0-1-1V5q0-1 1-1ZM9 4v16M9 10h12',
+    pet: 'M3 12V5q0-2 2-1l4 3h6l4-3q2-1 2 1v8a9 7 0 0 1-18 0ZM8 12v1M16 12v1M11 16h2',
+    extra: 'M4 5h16M4 12h16M4 19h16M9 3v4M15 10v4M8 17v4',
+    info: 'M12 21a9 9 0 1 0-.01 0M12 11v5M12 8v.1',
+    pause: 'M9 6v12M15 6v12',
+    play: 'M7 4l12 8-12 8Z',
+    reset: 'M12 3a9 9 0 1 1-7.4 3.9M4 3.5v4.2h4.2M12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Z',
+    power: 'M12 3v8M6.6 6.6a8 8 0 1 0 10.8 0',
+  };
+
+  function icon(id, size = 18) {
+    if (id === 'codex') return codexMark(d, size);
+    const s = d.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    const a = d.createElementNS(s.namespaceURI, 'path');
+    for (const [k, v] of Object.entries({
+      viewBox: '0 0 24 24', width: size, height: size, fill: 'none',
+      stroke: 'currentColor', 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true',
+    })) s.setAttribute(k, v);
+    a.setAttribute('d', paths[id]);
+    return add(s, a);
+  }
+
+  const B = (c, name, fn, ...kids) => {
+    const b = N(c, null, 'button');
+    b.type = 'button';
+    b.setAttribute('aria-label', name);
+    b.onclick = fn;
+    return add(b, ...(kids.length ? kids : [name]));
+  };
+  const tool = (id, name, fn, size) => {
+    const b = B('tool', name, fn, icon(id, size));
+    b.title = name;
+    return b;
+  };
+
+  const tools = N('tools', null, 'nav');
+  const trigger = tool('codex', 'Borealis 设置', () => { playAudio('tap'); open(); }, 23);
+  trigger.classList.add('cb-trigger');
+  trigger.setAttribute('aria-haspopup', 'dialog');
+  trigger.setAttribute('aria-controls', 'cb-panel');
+  trigger.setAttribute('aria-expanded', 'false');
+
+  const motion = tool('pause', '暂停动效', () => {
+    pause();
+    playAudio(read().paused ? 'toggle_off' : 'toggle_on');
+    sync();
+  });
+  const resetBtn = tool('reset', '重置装饰与球体位置', () => {
+    resetStage?.();
+  });
+  const powerBtn = tool('power', '关闭 Borealis（点顶栏开关可再开 · Alt + Shift + B）', () => {
+    playAudio('toggle_off');
+    toggle();
+  });
+  add(tools, resetBtn, motion, powerBtn, trigger);
+
+  const scrim = N('scrim');
+  scrim.setAttribute('aria-hidden', 'true');
+  scrim.dataset.open = 'false';
+  scrim.dataset.mode = 'wide';
+
+  const dlg = N('drawer', null, 'dialog');
+  const rail = N('rail', null, 'nav');
+  const main = N('body');
+  const title = N('heading', null, 'h2');
+  dlg.id = 'cb-panel';
+  dlg.setAttribute('aria-label', 'Borealis 设置');
+  rail.setAttribute('aria-label', '设置分类');
+
+  const closeBtn = tool('close', '关闭设置', () => { playAudio('tap'); close(); });
+  const header = add(N('head'), icon('codex', 23), N('brand', 'Borealis'), N('badge', 'Beta'), closeBtn);
+  const shellWrap = add(N('inner'), rail, add(N('pane'), title, main));
+  add(dlg, header, shellWrap);
+  add(d.body, tools, scrim, dlg);
+
+  const layer = N('texture');
+  d.querySelector('.ag-br-home-stage-layer').append(layer);
+
+  const choices = (k) => [...d.querySelectorAll('.ag-br-home-bar button[data-' + k + ']')];
+  const palettes = choices('preset');
+  const skins = choices('skin');
+  const pages = { look: '外观', themes: '主题', walls: '壁纸', desk: '工作区', pet: '桌宠', extra: '精简与扩展', info: '通用与关于' };
+  const flags = ['clock', 'greet', 'subtitle', 'props', 'orb', 'bar', 'swatches'];
+  const tabs = new Map();
+  const updates = [];
+  let current = 'look';
+
+  const bind = (fn) => { updates.push(fn); fn(); };
+  const activeSkin = () => read().skin || skins.find((b) => b.getAttribute('aria-pressed') === 'true')?.dataset.skin || skins[0]?.dataset.skin;
+
+  function sync(save = false) {
+    for (const k of flags) h.toggleAttribute('data-hide-' + k, !p[k]);
+    h.dataset.wall = p.wall;
+    h.setAttribute('data-ag-br-fps', p.fps === 'full' ? 'native' : p.fps);
+    h.style.setProperty('--texture', p.strength / 100);
+    h.style.setProperty('--zoom', p.zoom / 100);
+    box.style.setProperty('--cb-width', p.width + 'px');
+    setAudioEnabled?.(p.sound);
+    const name = read().paused ? '继续动效' : '暂停动效';
+    if (motion.title !== name) {
+      motion.setAttribute('aria-label', (motion.title = name));
+      motion.replaceChildren(icon(read().paused ? 'play' : 'pause'));
+    }
+    wake?.();
+    for (const fn of updates) fn();
+    if (dlg.open) position();
+    if (save) persist?.();
+  }
+
+  function position() {
+    if (!dlg.open) return;
+    const width = w.innerWidth;
+    // Use known CSS width formula instead of dlg.offsetWidth to avoid forcing layout before @starting-style paints.
+    const drawerW = Math.min(434, Math.max(260, width - 28));
+    const offset = drawerW + 24;
+    const wide = width - offset >= 410;
+    h.toggleAttribute('data-cb-wide', wide);
+    scrim.dataset.mode = wide ? 'wide' : 'narrow';
+    const dx = wide ? -offset / 2 : 0;
+    h.style.setProperty('--preview-x', dx + 'px');
+    h.style.setProperty('--preview-scale', Math.min(1, (width - offset - 50) / Math.max(720, width * 0.75 + 55)));
+    h.style.setProperty('--bar-scale', Math.min(1, (width - offset - 36) / 692));
+    box.style.setProperty('--cb-dx', dx + 'px');
+    box.style.setProperty('--cb-scale', wide ? Math.min(1, (width - offset - 58) / Math.max(1, box.offsetWidth)) : 0);
+    box.setAttribute('data-cb-settings', wide ? 'preview' : 'hidden');
+  }
+
+  function open() {
+    if (dlg.open) return;
+    const panel = stage.getDebugState().activeStatsPopover;
+    if (panel) stage.openStatsPopover(panel);
+    show(current);
+    const width = w.innerWidth;
+    const wide = width - (Math.min(434, Math.max(260, width - 28)) + 24) >= 410;
+    scrim.dataset.mode = wide ? 'wide' : 'narrow';
+    dlg.showModal();
+    h.setAttribute('data-cb-drawer', '');
+    trigger.setAttribute('aria-expanded', 'true');
+    sync(false);
+    scrim.dataset.open = 'true';
+    tabs.get(current).focus({ preventScroll: true });
+  }
+
+  function close(focus = true) {
+    if (!dlg.open) return;
+    scrim.dataset.open = 'false';
+    dlg.close();
+    h.removeAttribute('data-cb-drawer');
+    h.removeAttribute('data-cb-wide');
+    box.removeAttribute('data-cb-settings');
+    trigger.setAttribute('aria-expanded', 'false');
+    if (focus) trigger.focus({ preventScroll: true });
+  }
+
+  on(dlg, 'cancel', (e) => { e.preventDefault(); close(); });
+  on(dlg, 'pointerdown', (e) => {
+    if (e.target !== dlg) return;
+    const r = dlg.getBoundingClientRect();
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) close();
+  });
+  on(document, 'pointerdown', () => close(false), true);
+  on(document, 'keydown', (e) => { if (e.key === 'Escape' && dlg.open) close(); }, true);
+  on(w, 'resize', position);
+  ac.signal.addEventListener('abort', () => close(false), { once: true });
+
+  for (const [k, name] of Object.entries(pages)) {
+    const b = B('tab', name, () => { playAudio('tap'); show(k); }, icon(k, 17), N('name', name, 'span'));
+    b.dataset.page = k;
+    tabs.set(k, b);
+    rail.append(b);
+  }
+
+  function group(name, ...rows) {
+    if (name) main.append(N('caption', name));
+    const card = N('group');
+    main.append(add(card, ...rows));
+    return card;
+  }
+
+  function row(name, control, note) {
+    const labelEl = N('label', name);
+    if (note) labelEl.append(N('help', note));
+    return add(N('row'), labelEl, control);
+  }
+
+  function sw(name, key, note) {
+    const isMotion = key === 'motion';
+    const b = B('switch', name, () => {
+      if (isMotion) {
+        pause();
+        playAudio(read().paused ? 'toggle_off' : 'toggle_on');
+      } else {
+        p[key] = !p[key];
+        if (key === 'sound') setAudioEnabled?.(p.sound);
+        if (['ambientFx', 'actionOrb', 'celebrate', 'hourChime', 'bubble', 'raised', 'mark'].includes(key)) {
+          onHostPrefsChange?.();
+        }
+        playAudio(p[key] ? 'toggle_on' : 'toggle_off');
+      }
+      sync(true);
+    }, N('knob'));
+    b.setAttribute('role', 'switch');
+    bind(() => b.setAttribute('aria-checked', String(isMotion ? !read().paused : p[key])));
+    return row(name, b, note);
+  }
+
+  function segmented(key, items, onPick) {
+    const wrap = N('segments');
+    for (const [i, label] of items) {
+      const b = B('choice', label, () => {
+        p[key] = i;
+        onPick?.(i);
+        playAudio('tap');
+        sync(true);
+      });
+      wrap.append(b);
+      bind(() => b.setAttribute('aria-pressed', String(p[key] === i)));
+    }
+    return wrap;
+  }
+
+  const fpsControl = () => segmented('fps', [['30', '省电 30帧'], ['60', '流畅 60帧'], ['full', '满血高刷']], (mode) => {
+    if (mode === '30') p.idlePause = true;
+    else if (mode === 'full') p.idlePause = false;
+    onHostPrefsChange?.();
+  });
+
+  const polarityControl = () => segmented('polarity', [['auto', '随画室'], ['light', '浅色'], ['dark', '深色']], (mode) => {
+    onPolarityChange?.(mode);
+  });
+
+  const orbModeControl = () => segmented('orbMode', [['velvet3d', '丝绒 3D'], ['static', '纯色流体']], (mode) => {
+    onOrbModeChange?.(mode);
+  });
+
+  function jump(name, page) {
+    return B('jump', name, () => { playAudio('tap'); show(page); tabs.get(page).focus(); }, name, icon('next', 14));
+  }
+
+  function grid(kind, items) {
+    const g = N('grid');
+    g.dataset.kind = kind;
+    for (const [id, name, action, bg] of items) {
+      const art = N('art');
+      art.dataset.art = id;
+      if (kind === 'skin') {
+        const pearl = N('pearl');
+        pearl.style.background = bg;
+        art.append(pearl);
+      } else if (kind === 'preset') {
+        add(art, N('sun'), N('hill'), N('pebble'));
+      } else {
+        art.dataset.wall = id;
+      }
+      const check = add(N('tick'), icon('check', 12));
+      const b = B('tile', name, () => {
+        playAudio(kind === 'skin' ? 'toy' : 'tap');
+        if (kind === 'preset') {
+          const r = b.getBoundingClientRect();
+          d.__cbClickOrigin = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+        }
+        action();
+        sync(true);
+      }, art, N('tileName', name), check);
+      g.append(b);
+      bind(() => b.setAttribute('aria-pressed', String(id === (kind === 'preset' ? read().preset : kind === 'skin' ? activeSkin() : p.wall))));
+    }
+    main.append(g);
+  }
+
+  const themeGrid = () => grid('preset', palettes.map((b) => [b.dataset.preset, b.title, () => b.click()]));
+
+  function show(page) {
+    current = page;
+    updates.length = 0;
+    main.replaceChildren();
+    title.textContent = pages[page];
+    for (const [k, b] of tabs) b.setAttribute('aria-pressed', String(k === page));
+    switch (page) {
+      case 'look':
+        themeGrid();
+        group('昼夜模式（4 × 2 = 8 种画室）', polarityControl());
+        group('首页', sw('时钟', 'clock'), sw('时段问候', 'greet'), sw('灵感短句', 'subtitle'));
+        group(
+          '动效、音效与性能',
+          sw('首页动画', 'motion'),
+          fpsControl(),
+          sw('闲置自动暂停', 'idlePause', '18 秒无操作后休眠省电'),
+          sw('陶瓷点击音效', 'sound', '交互与拨动小球时发出轻脆瓷声'),
+          sw('整点陶瓷报时', 'hourChime', '每逢整点轻敲一声瓷响'),
+          sw('立体装饰', 'props')
+        );
+        group(
+          '对话页灵动特效',
+          sw('迷你极光发送球', 'actionOrb', '输入框右下角 WebGL2 流体发送/停止球'),
+          sw('对话氛围点阵与波浪', 'ambientFx', '鼠标避让点阵背景与底部流光波浪'),
+          sw('完工彩纸与交互回弹', 'celebrate', 'AI 完成长任务礼花、发送弹跳与复制轻弹')
+        );
+        main.append(
+          B('action', '重置装饰与球体位置', () => { resetStage?.(); }),
+          jump('更多显示选项', 'extra')
+        );
+        break;
+      case 'themes':
+        main.append(N('caption', 'Borealis · 画室配色'));
+        themeGrid();
+        group('昼夜极性', polarityControl());
+        main.append(N('caption', '球体材质'));
+        grid('skin', skins.map((b) => [b.dataset.skin, b.title, () => b.click(), b.style.background]));
+        group('极光球渲染模式', orbModeControl());
+        main.append(jump('调整桌宠大小', 'pet'));
+        break;
+      case 'walls': {
+        main.append(N('caption', '首页背景'));
+        grid('wall', [['flow', '原生流光'], ['dots', '点阵纸'], ['grid', '方格纸'], ['plain', '纯色']].map(([id, name]) => [id, name, () => { p.wall = id; }]));
+        const range = N('slider', null, 'input');
+        const value = N('value');
+        range.type = 'range';
+        range.min = 10;
+        range.max = 100;
+        range.value = p.strength;
+        range.setAttribute('aria-label', '纹理浓度');
+        range.oninput = () => { p.strength = +range.value; sync(false); };
+        range.onchange = () => persist?.();
+        const strength = group('纹理', row('浓度', value), range);
+        bind(() => {
+          value.textContent = p.strength + '%';
+          range.disabled = !['dots', 'grid'].includes(p.wall);
+          strength.style.opacity = range.disabled ? '.5' : '1';
+        });
+        main.append(N('note', '点阵纸和方格纸可调浓度。背景颜色随画室配色变化。'));
+        break;
+      }
+      case 'desk':
+        group('输入框宽度', segmented('width', [[560, '紧凑'], [692, '标准'], [840, '宽幅']]));
+        group('底栏', sw('额度与用量', 'bar', '隐藏时会一并收起色点'), sw('快捷色点', 'swatches'));
+        main.append(N('note', '设置会自动保存。原生输入框宽度仍受窗口大小限制。'));
+        break;
+      case 'pet':
+        group('首页伙伴', sw('显示球体', 'orb'));
+        group('球体渲染模式', orbModeControl());
+        group('大小', segmented('zoom', [[78, '小'], [100, '标准'], [120, '大']]));
+        main.append(N('caption', '球体材质'));
+        grid('skin', skins.map((b) => [b.dataset.skin, b.title, () => { p.orb = true; b.click(); }, b.style.background]));
+        main.append(
+          B('action', '重置所有装饰与球体位置', () => { resetStage?.(); }),
+          N('note', '四芒星、ChatGPT 灵感结、花括号、双环、⌘ 键都可点击旋转或按住 360° 拖动，随时可一键重置归位。')
+        );
+        break;
+      case 'extra':
+        group('首页组件', sw('时钟', 'clock'), sw('时段问候', 'greet'), sw('灵感短句', 'subtitle'), sw('立体装饰', 'props'), sw('桌宠', 'orb'));
+        group('底栏', sw('额度与用量', 'bar'), sw('快捷色点', 'swatches'));
+        main.append(
+          B('action', '精简首页', () => { playAudio('tap'); for (const k of ['clock', 'greet', 'subtitle', 'props', 'swatches']) p[k] = false; sync(true); }),
+          B('action', '显示全部组件', () => { playAudio('tap'); for (const k of flags) p[k] = true; sync(true); })
+        );
+        break;
+      case 'info':
+        group('性能与帧率', sw('首页动画', 'motion'), fpsControl(), sw('闲置自动暂停', 'idlePause', '18 秒无操作后休眠省电'), sw('陶瓷点击音效', 'sound'), row('切换主题', N('key', 'Alt + Shift + B')));
+        main.append(B('action', '还原 Codex', () => { playAudio('tap'); close(false); toggle(); }));
+        group('关于', row('Codex Borealis', N('value', META.appVersion)), row('Borealis 引擎', N('value', META.upstreamVersion), 'RMvdesi'), row('开源许可', N('value', 'GPL-3.0-only')));
+        main.append(N('note', '非官方开源移植，设置自动保存至本机。开启时自动暂停旧 Prism 后台动画，关闭即恢复。'));
+        break;
+    }
+    main.scrollTop = 0;
+  }
+
+  sync(false);
+  return { sync };
+}

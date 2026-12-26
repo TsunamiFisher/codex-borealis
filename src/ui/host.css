@@ -1,0 +1,28 @@
+/* GPL-3.0-only • Codex Borealis host stage & native composer integration. */
+iframe#codex-borealis-stage{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;display:block!important;border:0!important;z-index:5!important;background:transparent!important;pointer-events:auto!important;opacity:1!important;isolation:isolate}
+[data-cb-path]{pointer-events:none!important;z-index:6!important;background:transparent!important}
+[data-cb-native][data-composer-placement="home"]{position:relative!important;z-index:7!important;pointer-events:auto!important;translate:0 var(--cb-shift,0px)!important;max-width:min(var(--cb-width,692px),100%)!important;margin-inline:auto!important;color:var(--cb-ink)!important;transition:opacity .18s ease,scale .38s cubic-bezier(.17,.84,.23,1),translate .38s cubic-bezier(.17,.84,.23,1),color .28s ease,visibility 0s!important}
+[data-cb-native] [data-composer-surface-variant]{color:var(--cb-ink)!important;background:var(--cb-paper)!important;border:1px solid color-mix(in srgb,var(--cb-ink) 6%,transparent)!important;box-shadow:0 12px 30px -14px #40251626,0 2px 4px #4025160b!important;border-radius:26px!important;backdrop-filter:none!important;transition:box-shadow .22s ease,background-color .32s ease,color .32s ease,border-color .32s ease!important}
+[data-cb-native] [data-composer-surface-variant]:focus-within{box-shadow:0 16px 42px -15px #37241530,0 0 0 2px color-mix(in srgb,var(--cb-accent) 28%,transparent)!important}
+[data-cb-native] :is(.ProseMirror,[contenteditable=true],textarea){color:var(--cb-ink)!important;-webkit-text-fill-color:var(--cb-ink)!important;caret-color:var(--cb-accent)!important}
+[data-cb-native] :is(.is-editor-empty,.is-empty)::before{color:var(--cb-muted)!important;-webkit-text-fill-color:var(--cb-muted)!important}
+[data-cb-native] button:not([type=submit],[data-testid*=send],[data-variant=primary]){color:var(--cb-ink)!important}
+[data-cb-native] button[aria-haspopup]{background:color-mix(in srgb,var(--cb-ink) 5%,transparent)!important;border-radius:20px!important}
+[data-cb-native] button[aria-haspopup]:hover{background:color-mix(in srgb,var(--cb-ink) 10%,transparent)!important}
+[data-cb-hidden]{visibility:hidden!important;pointer-events:none!important}
+[data-cb-container]{isolation:isolate!important}
+[data-cb-position]{position:relative!important}
+/* Codex can insert its built-in home greeting after the composer mounts. */
+[data-cb-container] .heading-xl[data-feature="game-source"]:not(:has(button,[role=button],a)),
+[data-cb-container] .min-h-28:has(>div>.heading-xl[data-feature="game-source"]):not(:has(button,[role=button],a,[contenteditable])),
+[data-cb-container] #codex-prism-heatmap{display:none!important}
+/* Move native composer aside smoothly without losing focus, draft or attachments. */
+[data-cb-native][data-composer-placement="home"][data-cb-open]{
+ opacity:0!important;scale:.975!important;visibility:hidden!important;pointer-events:none!important;
+ transition:opacity .145s ease,scale .19s ease,visibility 0s .15s!important
+}
+[data-cb-native][data-cb-open] *{pointer-events:none!important}
+@media(prefers-reduced-motion:reduce){[data-cb-native][data-composer-placement="home"]:is(*,[data-cb-open]),[data-cb-native] [data-composer-surface-variant]{transition:none!important}}
+[data-cb-native][data-composer-placement="home"][data-cb-settings]{pointer-events:none!important;translate:var(--cb-dx,0px) var(--cb-shift,0px)!important;scale:var(--cb-scale,1)!important}
+[data-cb-native][data-cb-settings] *{pointer-events:none!important}
+[data-cb-native][data-cb-settings=hidden]{visibility:hidden!important;opacity:0!important;transition:opacity .22s ease,visibility 0s .22s!important}

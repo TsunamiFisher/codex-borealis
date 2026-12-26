@@ -1,0 +1,41 @@
+/* GPL-3.0-only • Borealis quick Dock styles (works inside Prism Dock or standalone host). */
+:host{--accent:var(--br-ac)!important;--ink-primary:var(--br-ink)!important;--ink-muted:var(--br-muted)!important;--dock-solid:var(--br-card)!important}
+:host(:not([data-dock-open="1"])) .trigger,:host([data-dock-open="1"]) :is(.br-open,.br-quick),.br-open[hidden]{display:none!important}
+.br-quick,.br-open,.br-quick *{box-sizing:border-box}
+.br-open,.br-quick button{appearance:none;border:none;background:none;cursor:pointer;font:inherit;color:inherit;padding:0;pointer-events:auto;letter-spacing:normal}
+.br-open{width:100%;height:100%;display:grid;place-items:center;color:var(--br-ac);border-radius:11px;transition:background-color .16s ease}
+.br-open:hover,.br-open[aria-expanded=true],.br-quick .br-close:hover,.br-quick .br-restore:hover{background:var(--br-hover)}
+.br-open span{transition:transform .26s ease}
+.br-open:hover span{transform:rotate(12deg) scale(1.07)}
+.br-quick{position:fixed;width:min(330px,100vw - 16px);max-height:calc(100dvh - 64px);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;
+ font:13px/1.45 "Segoe UI","Microsoft YaHei UI",sans-serif;color:var(--br-ink);background:var(--br-bg);box-shadow:0 18px 55px -12px #27152835,0 2px 7px #1509000b;
+ border-radius:25px;border:1px solid var(--br-line);padding:17px;pointer-events:auto;transform-origin:90% top;visibility:hidden;opacity:0;transform:scale(.94) translateY(-5px);
+ transition:opacity .14s,transform .2s cubic-bezier(.2,.83,.25,1),visibility 0s .2s,background-color .25s}
+.br-quick[data-open=true]{visibility:visible;opacity:1;transform:none;transition-delay:0s;transition-duration:.18s,.32s,0s,.25s}
+.br-head,.br-row,.br-restore{display:flex;align-items:center}
+.br-head{gap:8px;margin:0 1px 15px;color:var(--br-ac)}
+.br-brand{font-size:19px;color:var(--br-ink);font-weight:650;letter-spacing:-.7px}
+.br-tag,.br-keys{color:var(--br-muted);font-size:11.5px}
+.br-quick .br-close{margin-left:auto;width:28px;height:28px;border-radius:50%;font:21px/1 Arial;color:var(--br-muted)}
+.br-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.br-seg{display:flex;gap:4px;margin:12px 0 0;padding:3px;border-radius:14px;background:var(--br-card)}
+.br-quick .br-seg-btn{flex:1;height:30px;border-radius:11px;font-size:12px;color:var(--br-muted);transition:background-color .18s,color .18s}
+.br-quick .br-seg-btn:hover{background:var(--br-hover);color:var(--br-ink)}
+.br-quick .br-seg-btn[aria-pressed=true]{background:var(--br-soft);color:var(--br-ac);font-weight:600}
+.br-quick .br-color{position:relative;padding:4px;border-radius:16px;background:var(--br-card);transition:box-shadow .2s,transform .2s}
+.br-color:hover{transform:translateY(-2px)}
+.br-color[aria-pressed=true]{box-shadow:0 0 0 1.6px var(--br-ac)}
+.br-art{height:52px;border-radius:12px}
+.br-label{padding:5px 1px 2px;font-size:12px}
+.br-tick{position:absolute;right:9px;top:9px;color:var(--br-hi);background:var(--br-ac);width:17px;line-height:17px;font-size:11px;border-radius:50%}
+.br-color[aria-pressed=false] .br-tick{display:none}
+.br-rows{background:var(--br-card);border-radius:17px;padding:0 13px;margin:15px 0 8px}
+.br-quick .br-row,.br-quick .br-restore{width:100%;justify-content:space-between;height:43px}
+.br-row+.br-row{border-top:1px solid var(--br-line)}
+.br-knob{border-radius:12px;background:var(--br-line);width:33px;height:20px;padding:3px}
+.br-knob:before{content:"";display:block;width:14px;height:14px;border-radius:50%;background:white;transition:transform .24s cubic-bezier(.2,.9,.26,1.16)}
+.br-row[aria-checked=true] .br-knob{background:var(--br-ac)}
+.br-row[aria-checked=true] .br-knob:before{transform:translateX(13px);background:var(--br-hi)}
+.br-quick .br-restore{padding:0 12px;border-radius:13px;color:var(--br-ac);height:36px}
+.br-open:focus-visible,.br-quick button:focus-visible{outline:2px solid var(--br-ac);outline-offset:2px}
+@media(prefers-reduced-motion:reduce){.br-quick,.br-quick *,.br-open span{transition:none!important}}
