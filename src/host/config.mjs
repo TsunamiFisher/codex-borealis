@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-export const APP_VERSION = '0.7.0-beta.2';
+export const APP_VERSION = '1.0.0';
 export const UPSTREAM_BOREALIS_VERSION = '0.2.3';
 export const RUNTIME_GLOBAL_KEY = '__codexBorealisRuntime';
 export const BINDING_NAME = '__codexBorealisHostCall';
@@ -12,7 +12,11 @@ export const PRESETS = Object.freeze(['terracotta', 'lilac_mint', 'porcelain', '
 export const POLARITIES = Object.freeze(['auto', 'light', 'dark']);
 export const ORB_MODES = Object.freeze(['velvet3d', 'static']);
 export const SKINS = Object.freeze(['classic', 'lilac', 'porcelain', 'amber']);
-export const WALLS = Object.freeze(['flow', 'dots', 'grid', 'plain']);
+export const WALLS = Object.freeze(['flow', 'dots', 'grid', 'plain', 'gallery', 'engine', 'dawn', 'sunset']);
+export const WALL_FITS = Object.freeze(['cover', 'contain']);
+export const WALL_POSITIONS = Object.freeze(['center', 'top', 'bottom']);
+export const WALL_SCOPES = Object.freeze(['tint', 'home', 'extend']);
+export const WE_MODES = Object.freeze(['pick', 'rotate', 'follow']);
 export const FPS_MODES = Object.freeze(['30', '60', 'full']);
 
 export const DEFAULT_PREFS = Object.freeze({
@@ -30,10 +34,20 @@ export const DEFAULT_PREFS = Object.freeze({
   swatches: true,
   width: 692,
   wall: 'flow',
+  featuredMotion: true,
+  wallFit: 'cover',
+  wallPos: 'center',
+  wallScope: 'tint',
+  rotate: 15,
+  weMode: 'pick',
+  weId: null,
+  weVideo: true,
+  weGif: false,
   strength: 65,
   zoom: 100,
-  fps: 'full',
-  idlePause: false,
+  fps: '60',
+  idlePause: true,
+  quotaForecast: true,
   sound: true,
   bubble: true,
   raised: true,
@@ -41,7 +55,7 @@ export const DEFAULT_PREFS = Object.freeze({
   ambientFx: true,
   actionOrb: true,
   celebrate: true,
-  hourChime: true,
+  hourChime: false,
 });
 
 export function getRuntimePaths() {
@@ -79,6 +93,16 @@ function clampInt(val, min, max, fallback) {
   return Math.min(max, Math.max(min, Math.round(n)));
 }
 
+function normalizeWeId(raw) {
+  if (typeof raw !== 'string' || !raw) return null;
+  if (/^ws:\d{1,20}$/.test(raw)) return raw;
+  if (/^(?:def|my):[^\\/:*?"<>|\0\r\n]{1,120}$/.test(raw)) {
+    const seg = raw.slice(raw.indexOf(':') + 1);
+    if (seg !== '.' && seg !== '..') return raw;
+  }
+  return null;
+}
+
 export function normalizePrefs(raw) {
   const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
   const d = DEFAULT_PREFS;
@@ -97,10 +121,20 @@ export function normalizePrefs(raw) {
     swatches: typeof src.swatches === 'boolean' ? src.swatches : d.swatches,
     width: clampInt(src.width, 480, 960, d.width),
     wall: WALLS.includes(src.wall) ? src.wall : d.wall,
+    featuredMotion: typeof src.featuredMotion === 'boolean' ? src.featuredMotion : d.featuredMotion,
+    wallFit: WALL_FITS.includes(src.wallFit) ? src.wallFit : d.wallFit,
+    wallPos: WALL_POSITIONS.includes(src.wallPos) ? src.wallPos : d.wallPos,
+    wallScope: WALL_SCOPES.includes(src.wallScope) ? src.wallScope : d.wallScope,
+    rotate: [0,5,15,60,1440].includes(src.rotate) ? src.rotate : d.rotate,
+    weMode: WE_MODES.includes(src.weMode) ? src.weMode : d.weMode,
+    weId: normalizeWeId(src.weId),
+    weVideo: typeof src.weVideo === 'boolean' ? src.weVideo : d.weVideo,
+    weGif: typeof src.weGif === 'boolean' ? src.weGif : d.weGif,
     strength: clampInt(src.strength, 10, 100, d.strength),
     zoom: clampInt(src.zoom, 60, 140, d.zoom),
     fps: FPS_MODES.includes(String(src.fps)) ? String(src.fps) : d.fps,
     idlePause: typeof src.idlePause === 'boolean' ? src.idlePause : d.idlePause,
+    quotaForecast: typeof src.quotaForecast === 'boolean' ? src.quotaForecast : d.quotaForecast,
     sound: typeof src.sound === 'boolean' ? src.sound : d.sound,
     bubble: typeof src.bubble === 'boolean' ? src.bubble : d.bubble,
     raised: typeof src.raised === 'boolean' ? src.raised : d.raised,

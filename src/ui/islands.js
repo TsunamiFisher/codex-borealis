@@ -1,5 +1,5 @@
 // GPL-3.0-only • Live Codex quota & 7d/30d/26w heatmap usage cards for Borealis Home V4 islands.
-function installIslands({ w, d, mods, box, getStats, requestRefresh, label, num, compact, time, on, reduce, rq, cancel, playAudio }) {
+function installIslands({ w, d, mods, box, getStats, getForecast, requestRefresh, label, num, compact, time, on, reduce, rq, cancel, playAudio }) {
   const node = (style, text, tag = 'div') => el(d, tag, style, text);
   const text = (style, t) => node(style, t, 'span');
   const bind = (parent, ...children) => { parent.append(...children); return parent; };
@@ -53,6 +53,7 @@ function installIslands({ w, d, mods, box, getStats, requestRefresh, label, num,
     const decks = {};
     const bodies = {};
     const captions = {};
+    const badges = {};
     const rolls = { quotas: [], overview: [] };
     let active = null;
     let period = '30d';
@@ -167,9 +168,11 @@ function installIslands({ w, d, mods, box, getStats, requestRefresh, label, num,
         headRight.append(swWrap);
       }
       headRight.append(refreshBtn, closeBtn);
+      badges[k] = text('cb-plan');
+      badges[k].hidden = true;
       const head = bind(
         card('is-header', delay),
-        bind(node('hv4-island-head-left'), badge, node('hv4-island-title', title, 'h2')),
+        bind(node('hv4-island-head-left'), badge, node('hv4-island-title', title, 'h2'), badges[k]),
         headRight
       );
       const body = node('cb-deck-body');
@@ -302,13 +305,20 @@ function installIslands({ w, d, mods, box, getStats, requestRefresh, label, num,
       const quota = stats?.windows || [];
       captions.quotas.textContent = statsCaption(stats, true, time);
       captions.overview.textContent = statsCaption(stats, false, time);
+      for (const chip of Object.values(badges)) {
+        const plan = stats?.plan || '';
+        chip.hidden = !plan;
+        chip.textContent = plan;
+        chip.dataset.tier = plan.split(' ')[0].toLowerCase();
+        chip.title = plan ? 'ChatGPT ' + plan + (stats?.quotaSync?.stale ? '（缓存）' : '') : '';
+      }
 
       // Render quotas deck
       bodies.quotas.replaceChildren();
       rolls.quotas = [];
       if (!quota.length) {
         const c = card('is-pool cb-empty');
-        c.textContent = '暂未获取到 Codex 额度数据，可点击右上角刷新重试。';
+        c.textContent = stats?.credits ? '当前未提供按时间计算的额度。' : '暂未获取到 Codex 额度数据，可点击右上角刷新重试。';
         bodies.quotas.append(c);
       } else {
         const row = node('hv4-island-grid-2 cb-pools');
@@ -324,9 +334,27 @@ function installIslands({ w, d, mods, box, getStats, requestRefresh, label, num,
           rolls.quotas.push({ value, n: x.left });
           const reset = x.reset ? time(x.reset) + ' 重置' : '暂无重置时间';
           const resetPill = bind(node('hv4-pool-countdown'), gauge(tone, x.left), text('hv4-pool-reset-short', reset));
-          row.append(bind(card('is-pool', i * 35), top, bind(node('hv4-pool-hero-row'), value, resetPill), wave(tone, x)));
+          const pool = bind(card('is-pool', i * 35), top, bind(node('hv4-pool-hero-row'), value, resetPill), wave(tone, x));
+          const hint = getForecast(x);
+          if (hint) {
+            const line = node('cb-forecast' + (hint.warning ? ' cb-warning' : ''), hint.label);
+            line.title = hint.detail;
+            line.setAttribute('aria-description', hint.detail);
+            pool.append(line);
+          }
+          row.append(pool);
         }
         bodies.quotas.append(row);
+      }
+      const credits = stats?.credits;
+      const balance = credits?.unlimited ? '不限量' : credits?.balance != null ? credits.balance
+        : credits?.available ? '可用' : null;
+      if (balance !== null || stats?.resetCount != null) {
+        const strip = card('cb-benefits', 50);
+        const add = (name, value) => strip.append(bind(node('cb-benefit'), text('cb-benefit-name', name), text('cb-benefit-value', value)));
+        if (balance !== null) add('可用积分', balance);
+        if (stats?.resetCount != null) add('可重置额度', num(stats.resetCount) + ' 次');
+        bodies.quotas.append(strip);
       }
 
       if (active === 'overview') renderOverview(false);

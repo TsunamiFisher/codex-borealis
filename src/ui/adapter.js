@@ -33,10 +33,20 @@ const defaultPrefs = {
   swatches: true,
   width: 692,
   wall: 'flow',
+  featuredMotion: true,
+  wallFit: 'cover',
+  wallPos: 'center',
+  wallScope: 'tint',
+  rotate: 15,
+  weMode: 'pick',
+  weId: null,
+  weVideo: true,
+  weGif: false,
   strength: 65,
   zoom: 100,
-  fps: 'full',
-  idlePause: false,
+  fps: '60',
+  idlePause: true,
+  quotaForecast: true,
   sound: true,
   bubble: true,
   raised: true,
@@ -44,7 +54,7 @@ const defaultPrefs = {
   ambientFx: true,
   actionOrb: true,
   celebrate: true,
-  hourChime: true,
+  hourChime: false,
 };
 
 function readLocalPrefs() {
@@ -66,6 +76,12 @@ const prefs = Object.assign(
   previous?.prefs && typeof previous.prefs === 'object' ? previous.prefs : {}
 );
 
+const featuredWall = id => META.featured.find(item => item.id === id);
+const isMediaWall = id => id === 'engine' || id === 'gallery' || Boolean(featuredWall(id));
+function checkWallChoice() {
+  if (!['flow', 'dots', 'grid', 'plain', 'gallery', 'engine'].includes(prefs.wall) && !featuredWall(prefs.wall)) prefs.wall = 'flow';
+}
+checkWallChoice();
 const ctl = new AbortController();
 const homeSel = '[data-composer-placement="home"]';
 
@@ -222,6 +238,7 @@ function mount(box, container) {
   let observer;
   let fallback;
   let idle;
+  let forecastTimer;
   let raf;
   let closed = false;
   let rectTimer;
@@ -233,6 +250,7 @@ function mount(box, container) {
     ac.abort();
     observer?.disconnect();
     clearTimeout(fallback);
+    clearTimeout(forecastTimer);
     clearTimeout(idle);
     clearTimeout(rectTimer);
     clearTimeout(guard);
@@ -353,9 +371,11 @@ function mount(box, container) {
     const time = (t) => new Date(t).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
     const num = (n) => n.toLocaleString('en-US');
     const compact = (n) => (n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : num(n));
-    const label = (x) => (x.minutes === 10080 ? '每周' : x.minutes === 300 ? '5 小时' : x.minutes + ' 分钟');
+    const label = ({ minutes: m }) => m === 10080 ? '每周' : m === 1440 ? '每日'
+      : m % 1440 === 0 ? m / 1440 + ' 天' : m % 60 === 0 ? m / 60 + ' 小时' : m + ' 分钟';
 
     const origFillRuler = ht.fillRuler;
+    const getForecast = x => prefs.quotaForecast && forecastHint(x, liveStats?.quotaSync);
     const renderRulerButton = (docRef, btn) => {
       const isQ = btn.dataset.panel === 'quotas';
       const quota = liveStats?.windows || [];
@@ -365,7 +385,24 @@ function mount(box, container) {
           ? [{ label: 'Token', value: compact(liveStats.tokens), valFirst: true }]
           : [];
       const result = origFillRuler(docRef, btn, items, isQ ? '额度' : '用量总览');
-      btn.title = (isQ ? '剩余额度' : '账户累计用量') + ' · ' + statsCaption(liveStats, isQ, time);
+      btn.title = (liveStats?.plan ? liveStats.plan + ' · ' : '') + (isQ ? '剩余额度' : '账户累计用量') + ' · ' + statsCaption(liveStats, isQ, time);
+      if (isQ) {
+        const warnings = [];
+        btn.querySelectorAll('.ag-br-home-stat-dot').forEach((dot, i) => {
+          const hint = getForecast(quota[i]);
+          dot.classList.toggle('cb-warning', Boolean(hint?.warning));
+          if (hint?.warning) warnings.push(label(quota[i]) + '额度' + hint.label);
+        });
+        if (warnings.length) {
+          btn.title += '\n' + warnings.join('\n');
+          btn.setAttribute('aria-description', warnings.join('，'));
+        } else btn.removeAttribute('aria-description');
+        clearTimeout(forecastTimer);
+        if (quota.some(getForecast)) {
+          const expires = Math.min(liveStats.quotaSync.at + 180000, ...quota.filter(getForecast).map(x => x.reset));
+          forecastTimer = setTimeout(() => { if (!closed) updateLiveStats(); }, Math.max(1, expires - Date.now() + 1));
+        }
+      }
       return result;
     };
     ht.fillRuler = (docRef, btn) => renderRulerButton(docRef, btn);
@@ -373,6 +410,7 @@ function mount(box, container) {
     islandsApi = installIslands({
       w, d, mods, box,
       getStats: () => liveStats,
+      getForecast,
       requestRefresh: () => sendHost({ type: 'refreshStats' }),
       label, num, compact, time, on, reduce, rq, cancel, playAudio,
     });
@@ -423,7 +461,13 @@ function mount(box, container) {
     function colors() {
       const spec = mods.homeHelpers.resolveStudio(prefs.preset, polarity());
       const dark = polarity() === 'dark';
-      const vals = {
+      const tinted = shell.currentMonet?.();
+      const vals = tinted ? {
+        paper: tinted.card,
+        ink: tinted.ink,
+        muted: tinted.muted,
+        accent: tinted.accent,
+      } : {
         paper: dark ? (prefs.preset === 'terracotta' ? '#25201d' : prefs.preset === 'porcelain' ? '#1e2724' : prefs.preset === 'lilac_mint' ? '#231f2c' : '#191d2a') : '#fffefc',
         ink: dark ? '#f4f7ff' : '#28221f',
         muted: dark ? '#b4bcd1' : '#847972',
@@ -522,9 +566,11 @@ function mount(box, container) {
     observer.observe(f);
     on(d, 'close', scheduleLayout, true);
 
+    let background = !document.hasFocus();
+    const motionQuery = w.matchMedia('(prefers-reduced-motion: reduce)');
     function wake() {
       clearTimeout(idle);
-      const stop = prefs.paused || document.hidden;
+      const stop = prefs.paused || document.hidden || background || motionQuery.matches;
       h.toggleAttribute('data-cb-paused', prefs.paused);
       h.toggleAttribute('data-cb-still', stop);
       stage.setSuspended(stop);
@@ -570,8 +616,15 @@ function mount(box, container) {
       onOrbModeChange: (mode) => {
         stage.setOrbMode(mode === 'static' ? 'static' : 'velvet3d', { persist: false });
       },
-      onHostPrefsChange: () => {
+      onHostPrefsChange: (key) => {
+        if (key === 'quotaForecast') { updateLiveStats(); return; }
         shell.sync();
+        colors();
+        living.sync();
+      },
+      onWallTheme: (theme) => {
+        shell.setWallTheme?.(theme);
+        colors();
         living.sync();
       },
       persist: persistPrefs,
@@ -579,7 +632,13 @@ function mount(box, container) {
       setAudioEnabled,
     });
 
-    on(document, 'visibilitychange', wake);
+    const checkFocus = () => { background = !document.hasFocus(); wake(); };
+    on(document, 'visibilitychange', checkFocus);
+    on(window, 'focus', checkFocus);
+    on(window, 'blur', checkFocus);
+    on(w, 'focus', checkFocus);
+    on(w, 'blur', checkFocus);
+    on(motionQuery, 'change', wake);
     on(w, 'pointermove', wake);
     on(w, 'pointerdown', wake);
     on(w, 'keydown', wake);
@@ -648,6 +707,7 @@ function mount(box, container) {
       clear,
       playAudio,
       updateLiveStats,
+      wallpaper: settings.wallpaper,
       pulseClockHour() {
         if (closed) return;
         const clk = d.querySelector('.ag-br-clock');
@@ -667,6 +727,7 @@ function mount(box, container) {
       syncExternalPrefs() {
         if (closed) return;
         stage.setOrbMode(prefs.orbMode === 'static' ? 'static' : 'velvet3d', { persist: false });
+        colors();
         settings?.sync(false);
       },
       info: () => {
@@ -752,7 +813,9 @@ const mo = new MutationObserver((changes) => {
   if (active?.box.isConnected && active.box.matches(homeSel) && !active.box.closest('[data-app-shell-active-page=false]') && document.getElementById('codex-borealis-stage')) {
     return;
   }
-  if (!active && !changes.some((c) => c.type === 'attributes' || (c.addedNodes.length && [...c.addedNodes].some((n) => n.nodeType === 1 && (n.hasAttribute('data-composer-placement') || (n.childElementCount > 0 && n.querySelector(homeSel))))))) {
+  const surfaceSel = '[data-composer-placement],.messaging-root';
+  const hasSurfaceNode = (nodes) => [...nodes].some((n) => n.nodeType === 1 && (n.matches?.(surfaceSel) || (n.childElementCount > 0 && n.querySelector(surfaceSel))));
+  if (!active && !changes.some((c) => c.type === 'attributes' || (c.addedNodes.length && hasSurfaceNode(c.addedNodes)) || (c.removedNodes.length && hasSurfaceNode(c.removedNodes)))) {
     return;
   }
   schedule();
@@ -765,6 +828,7 @@ listen(document, 'visibilitychange', () => sendHost({ type: 'visibility', visibl
 
 window[key] = {
   toggle,
+  wallpaper(snapshot) { active?.wallpaper?.(snapshot); },
   updateStats(nextStats) {
     if (disposed || !nextStats) return;
     liveStats = nextStats;
@@ -774,7 +838,10 @@ window[key] = {
     if (disposed || !nextPrefs || typeof nextPrefs !== 'object') return;
     const prevPreset = prefs.preset;
     const prevPolarity = prefs.polarity;
+    const prevForecast = prefs.quotaForecast;
     Object.assign(prefs, nextPrefs);
+    checkWallChoice();
+    if (prevForecast !== prefs.quotaForecast) active?.updateLiveStats?.();
     try { window.localStorage.setItem(LS_KEY, JSON.stringify(prefs)); } catch {}
     if (prefs.preset !== prevPreset || prefs.polarity !== prevPolarity) active?.syncExternalPreset?.(prefs.preset);
     else active?.syncExternalPrefs?.();

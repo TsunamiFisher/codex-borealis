@@ -41,6 +41,68 @@ html[data-br-palette] #root :is([data-app-shell-frame],[data-app-shell-workspace
 }
 html[data-br-palette] #root [data-app-shell-main-surface]{background:var(--br-bg)!important;border-color:var(--br-line)!important;box-shadow:0 0 0 1px var(--br-line)}
 html[data-br-palette] #root [data-app-shell-main-surface] [data-app-shell-titlebar]{color:var(--br-ink);background-color:var(--br-bg)}
+html[data-br-palette] #root [data-app-shell-main-surface][data-cb-chat-wall="1"]{position:relative!important;isolation:isolate}
+html[data-br-palette] #root [data-app-shell-main-surface][data-cb-chat-wall="1"] > :not(.cb-ambient-host):not(.cb-chat-wall):not(#codex-borealis-stage){position:relative;z-index:2}
+html[data-br-palette] #root [data-app-shell-main-surface][data-cb-chat-wall="1"] [data-app-shell-titlebar]{background-color:color-mix(in srgb,var(--br-bg) 68%,transparent);backdrop-filter:blur(14px)}
+/* Douyin-style dual-color atmospheric gradients + frosted ceramic cards when Monet wallpaper tint is active. */
+html[data-br-palette][data-br-wall-tint="1"] #root :is([data-app-shell-frame],[data-app-shell-workspace-row]>aside:has([data-sidebar-navigation-root])){
+ background:linear-gradient(168deg,var(--br-wall-side-a),var(--br-wall-side-b) 62%,var(--br-side))!important
+}
+html[data-br-palette][data-br-wall-tint="1"] #root [data-app-shell-frame] :is([data-sidebar-navigation-root],[data-app-shell-left-panel-appearance]){
+ background:transparent!important
+}
+html[data-br-palette][data-br-wall-tint="1"] #root [data-app-shell-main-surface]{
+ background:
+  radial-gradient(ellipse 74% 58% at 14% 4%,var(--br-wall-glow-1),transparent 72%),
+  radial-gradient(ellipse 68% 54% at 88% 94%,var(--br-wall-glow-2),transparent 74%),
+  linear-gradient(155deg,var(--br-wall-grad-a),var(--br-wall-grad-b) 52%,var(--br-wall-grad-c))!important
+}
+html[data-br-palette][data-br-wall-tint="1"] #root [data-app-shell-main-surface] [data-app-shell-titlebar]{
+ background-color:color-mix(in srgb,var(--br-wall-grad-a) 62%,transparent)!important;
+ backdrop-filter:blur(14px) saturate(1.18)
+}
+html[data-br-palette][data-br-wall-tint="1"] #root [data-sidebar-navigation-root] .sidebar-item:is([aria-current=page],[data-app-action-sidebar-thread-selected=true]){
+ background:color-mix(in srgb,var(--br-card) 78%,transparent)!important;
+ backdrop-filter:blur(12px) saturate(1.15);
+ box-shadow:0 2px 10px -2px var(--cp-shade),inset 0 0 0 1px var(--br-wall-rim)
+}
+html[data-br-palette][data-br-wall-tint="1"][data-br-bubble] #root [data-user-message-bubble]{
+ background:var(--br-wall-bubble)!important;
+ box-shadow:0 2px 10px -3px var(--cp-shade),inset 0 0 0 1px var(--br-wall-rim)
+}
+html[data-br-palette][data-br-wall-tint="1"] #root [data-composer-placement=thread] [data-composer-surface-variant]{
+ background:color-mix(in srgb,var(--br-card) 80%,transparent)!important;
+ backdrop-filter:blur(18px) saturate(1.22);
+ border-color:var(--br-wall-rim)!important
+}
+html[data-br-palette][data-br-wall-tint="1"] #root [data-markdown-text-style] pre{
+ background:color-mix(in srgb,var(--br-code) 84%,transparent)!important;
+ backdrop-filter:blur(10px);
+ border-color:var(--br-wall-rim)!important
+}
+html[data-br-palette][data-br-wall-tint="1"] #root .messaging-root,
+html[data-br-palette][data-br-wall-tint="1"] #root .messaging-root .thread-pane{
+ background:
+  radial-gradient(ellipse 74% 58% at 14% 4%,var(--br-wall-glow-1),transparent 72%),
+  radial-gradient(ellipse 68% 54% at 88% 94%,var(--br-wall-glow-2),transparent 74%),
+  linear-gradient(155deg,var(--br-wall-grad-a),var(--br-wall-grad-b) 52%,var(--br-wall-grad-c))!important
+}
+html[data-br-palette][data-br-wall-tint="1"][data-br-bubble] #root .messaging-root .message-row.self:not(.assistant) .message-bubble{
+ background:var(--br-wall-bubble)!important;
+ box-shadow:0 2px 10px -3px var(--cp-shade),inset 0 0 0 1px var(--br-wall-rim)
+}
+html[data-br-palette][data-br-wall-tint="1"] #root .messaging-root [data-composer-surface-variant]{
+ background:color-mix(in srgb,var(--br-card) 80%,transparent)!important;
+ backdrop-filter:blur(18px) saturate(1.22);
+ border-color:var(--br-wall-rim)!important
+}
+.cb-chat-wall{position:absolute;inset:0;z-index:0;pointer-events:none;overflow:hidden;contain:layout style paint}
+.cb-chat-wall-img{position:absolute;inset:-24px;background-size:cover;background-position:var(--cb-chat-pos,50% 50%);background-repeat:no-repeat;filter:blur(24px) saturate(1.36);transform:scale(1.06);opacity:var(--cb-chat-op,.34);transition:opacity .35s ease}
+.cb-chat-wall::after{content:'';position:absolute;inset:0;background:radial-gradient(ellipse at 50% 42%,color-mix(in srgb,var(--br-bg) 28%,transparent),color-mix(in srgb,var(--br-bg) 68%,transparent) 88%),linear-gradient(180deg,color-mix(in srgb,var(--br-bg) 44%,transparent),transparent 20%,transparent 76%,color-mix(in srgb,var(--br-bg) 62%,transparent))}
+.cb-chat-wall-img[data-land="0"]{background:radial-gradient(ellipse 93% 39% at 88% 115%,#a45854 99%,transparent 100%),radial-gradient(ellipse 72% 42% at 0% 108%,#c97653 99%,transparent 100%),radial-gradient(ellipse 65% 42% at 96% 100%,#edaa78 99%,transparent 100%),linear-gradient(180deg,#dca8ac,#ffd7ae 60%,#ffebc6)}
+.cb-chat-wall-img[data-land="1"]{background:radial-gradient(ellipse 48% 27% at 2% 96%,#244a75 99%,transparent 100%),radial-gradient(ellipse 55% 29% at 99% 99%,#375884 99%,transparent 100%),linear-gradient(#6572bd,#c1dcfd 62%,#87b2da 62.2%,#92d5dd)}
+.cb-chat-wall-img[data-land="2"]{background:radial-gradient(ellipse 76% 31% at 29% 113%,#287368 99%,transparent 100%),radial-gradient(ellipse 68% 45% at 107% 95%,#459884 99%,transparent 100%),linear-gradient(#7ec5cf,#fffde0 72%,#9bdfb9)}
+.cb-chat-wall-img[data-land="3"]{background:radial-gradient(ellipse 78% 54% at 105% 125%,#462e75 99%,transparent 100%),radial-gradient(ellipse 96% 54% at -18% 110%,#594896 99%,transparent 100%),linear-gradient(#766bca,#f4cfdd 70%,#c5c9f2)}
 html[data-br-palette] #root [data-sidebar-navigation-root] .sidebar-item{border-radius:13px!important;position:relative}
 html[data-br-palette] #root [data-sidebar-navigation-root] .sidebar-item:hover{background-color:var(--br-hover)!important}
 html[data-br-palette] #root [data-sidebar-navigation-root] .sidebar-item:is([aria-current=page],[data-app-action-sidebar-thread-selected=true]){background:var(--br-card)!important;color:var(--br-ink)!important;box-shadow:0 2px 6px -2px var(--cp-shade)}

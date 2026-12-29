@@ -1,7 +1,9 @@
 // GPL-3.0-only • Self-contained bundle compiler for Codex Borealis.
 // Loads vendored GPL-3.0/OFL-1.1/CC0 Borealis v0.2.3 assets locally (zero Antigravity dependency).
 import fs from 'node:fs';
-import { buildUsageWindow, statsCaption } from '../ui/usage.mjs';
+import { buildMonetPalette, sampleWallpaperColors } from '../ui/wall-color.mjs';
+import { buildUsageWindow, statsCaption, forecastHint } from '../ui/usage.mjs';
+import { featuredCatalog } from './featured.mjs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { Script } from 'node:vm';
@@ -92,7 +94,7 @@ export function buildInjectedScript({ initialPrefs = null, initialStats = null, 
       `data:${name.endsWith('.woff2') ? 'font/woff2' : 'image/webp'};base64,${readVendor(`assets/${name}`).toString('base64')}`,
     ])
   );
-  textures.codex = resolveLocalCodexIcon();
+  textures.codex = test ? FALLBACK_MARK_SVG : resolveLocalCodexIcon();
 
   const stageCss = [
     ...VENDOR_STYLES.map((s) => readVendor(s).toString('utf8')),
@@ -108,8 +110,10 @@ export function buildInjectedScript({ initialPrefs = null, initialStats = null, 
     appVersion: APP_VERSION,
     ownerPid: process.pid,
     upstreamVersion: UPSTREAM_BOREALIS_VERSION,
+    featured: featuredCatalog(),
     globalKey: RUNTIME_GLOBAL_KEY,
     bindingName: BINDING_NAME,
+    nativeUpdates: process.platform === 'win32' && fs.existsSync(path.join(REPO_ROOT,'Borealis.exe')),
     test: Boolean(test),
   };
 
@@ -129,7 +133,11 @@ export function buildInjectedScript({ initialPrefs = null, initialStats = null, 
     '}',
     buildUsageWindow.toString(),
     statsCaption.toString(),
+    forecastHint.toString(),
     readUi('islands.js'),
+    sampleWallpaperColors.toString(),
+    buildMonetPalette.toString(),
+    readUi('wallpaper.js'),
     readUi('settings.js'),
     readUi('living.js'),
     readUi('shell.js'),

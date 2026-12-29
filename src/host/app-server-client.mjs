@@ -63,6 +63,28 @@ export function resolveCodexExecutable() {
   return null;
 }
 
+const plans = new Map(Object.entries({
+  free:'Free', go:'Go', plus:'Plus', pro:'Pro', prolite:'Pro Lite', promax:'Pro Max',
+  team:'Team', business:'Business', self_serve_business_prolite:'Business',
+  self_serve_business_usage_based:'Business', enterprise:'Enterprise', ent26:'Enterprise',
+  enterprise_cbp_automation:'Enterprise', enterprise_cbp_usage_based:'Enterprise',
+  edu:'Edu', edu_plus:'Edu Plus', edu_pro:'Edu Pro', sci:'Sci', sci_plus:'Sci Plus'
+}));
+export function planName(value) {
+  return typeof value === 'string' ? plans.get(value.trim().toLowerCase()) || null : null;
+}
+
+// Only transfer display data to the window. Never include an account ID, workspace,
+// email, promotional payload, or a redeemable credit ID.
+function creditSummary(c) {
+  if (!c || typeof c !== 'object') return null;
+  if (c.unlimited === true) return { unlimited: true };
+  const str = typeof c.balance === 'string' || typeof c.balance === 'number' ? String(c.balance).trim() : '';
+  if (/^\d{1,14}(?:\.\d{1,12})?$/.test(str)) return { balance: str };
+  if (c.hasCredits === true || c.has_credits === true) return { available: true };
+  return null;
+}
+
 export function normalizeRateLimitsPayload(result) {
   if (!result || typeof result !== 'object') return null;
   const primaryBucket = result.rateLimits || result.rate_limits || null;
@@ -70,11 +92,13 @@ export function normalizeRateLimitsPayload(result) {
 
   const parseWindow = (w) => {
     if (!w || typeof w !== 'object') return null;
-    const usedPercent = Number(w.usedPercent ?? w.used_percent);
+    const value = w.usedPercent ?? w.used_percent;
+    if (typeof value !== 'number' && !(typeof value === 'string' && value.trim())) return null;
+    const usedPercent = Number(value);
     if (!Number.isFinite(usedPercent)) return null;
     const clampedUsed = Math.max(0, Math.min(100, usedPercent));
     const windowMins = Number(w.windowDurationMins ?? w.window_minutes ?? w.window_duration_mins) || 0;
-    if (windowMins <= 0) return null;
+    if (!Number.isSafeInteger(windowMins) || windowMins <= 0) return null;
     const resetsRaw = w.resetsAt ?? w.resets_at ?? null;
     const resetsAtMs =
       typeof resetsRaw === 'number' && Number.isFinite(resetsRaw)
@@ -85,28 +109,22 @@ export function normalizeRateLimitsPayload(result) {
     return {
       minutes: windowMins,
       left: Math.round((100 - clampedUsed) * 10) / 10,
-      reset: resetsAtMs,
+      reset: resetsAtMs > 0 && resetsAtMs < 8640000000000000 ? resetsAtMs : null,
     };
   };
 
-  const buckets = [];
-  const addBucket = (bucket, idHint) => {
-    if (!bucket || typeof bucket !== 'object') return;
-    const windows = [parseWindow(bucket.primary), parseWindow(bucket.secondary)].filter(Boolean);
-    if (windows.length) {
-      buckets.push({ limitId: bucket.limitId || bucket.limit_id || idHint || 'codex', windows });
-    }
-  };
-
-  if (mapSource && typeof mapSource === 'object') {
-    for (const [k, v] of Object.entries(mapSource)) addBucket(v, k);
-  }
-  if (!buckets.length && primaryBucket) addBucket(primaryBucket, 'codex');
-
-  const main = buckets.find((b) => b.limitId === 'codex') || buckets[0] || null;
-  if (!main) return null;
+  const codex = b => b && typeof b === 'object' && (b.limitId ?? b.limit_id ?? 'codex') === 'codex';
+  const legacy = codex(primaryBucket) ? primaryBucket : null;
+  const main = codex(mapSource?.codex) ? mapSource.codex : legacy;
+  const windows = [parseWindow(main?.primary), parseWindow(main?.secondary)].filter(Boolean);
+  const plan = planName(main?.planType ?? main?.plan_type) || planName(legacy?.planType ?? legacy?.plan_type);
+  const credits = creditSummary(main?.credits ?? legacy?.credits);
+  const resets = result.rateLimitResetCredits ?? result.rate_limit_reset_credits;
+  const count = resets?.availableCount ?? resets?.available_count;
+  const resetCount = Number.isSafeInteger(count) && count >= 0 ? count : null;
+  if (!windows.length && !plan && !credits && resetCount === null) return null;
   return {
-    windows: main.windows,
+    windows, plan, credits, resetCount,
     fetchedAt: Date.now(),
   };
 }
@@ -178,6 +196,9 @@ export function normalizeUsagePayload(result) {
 }
 
 export class CodexAppServerClient extends EventEmitter {
+  #activeAccount = null;
+  #signedOut = false;
+
   constructor({ log = () => {} } = {}) {
     super();
     this.log = log;
@@ -191,6 +212,7 @@ export class CodexAppServerClient extends EventEmitter {
     this.disposed = false;
     this.lastRateLimits = null;
     this.lastUsage = null;
+    this.accountEpoch = 0;
   }
 
   async ensureStarted() {
@@ -270,14 +292,38 @@ export class CodexAppServerClient extends EventEmitter {
         clearTimeout(entry.timer);
         if (msg.error) entry.reject(new Error(msg.error.message || JSON.stringify(msg.error)));
         else entry.resolve(msg.result);
+      } else if (msg.method === 'account/updated') {
+        this._forgetAccount();
       } else if (msg.method === 'account/rateLimits/updated') {
         const normalized = normalizeRateLimitsPayload(msg.params);
         if (normalized) {
+          if (normalized.plan && this.lastRateLimits?.plan && normalized.plan !== this.lastRateLimits.plan) {
+            this._forgetAccount();
+          }
+          const last = this.lastRateLimits;
+          if (!normalized.plan) normalized.plan = last?.plan || null;
+          if (!normalized.credits) normalized.credits = last?.credits || null;
+          if (!normalized.windows.length && last?.windows.length) {
+            normalized.windows = last.windows;
+            normalized.fetchedAt = last.fetchedAt;
+          }
+          // The single-bucket push does not carry the top-level reset summary.
+          if (!Object.hasOwn(msg.params,'rateLimitResetCredits') && !Object.hasOwn(msg.params,'rate_limit_reset_credits'))
+            normalized.resetCount=this.lastRateLimits?.resetCount ?? null;
           this.lastRateLimits = normalized;
           this.emit('rateLimitsUpdated', normalized);
         }
       }
     }
+  }
+
+  _forgetAccount() {
+    this.accountEpoch++;
+    this.#activeAccount = null;
+    this.#signedOut = false;
+    this.lastRateLimits = null;
+    this.lastUsage = null;
+    this.emit('accountChanged');
   }
 
   _notifyRaw(method, params) {
@@ -305,13 +351,36 @@ export class CodexAppServerClient extends EventEmitter {
   }
 
   async readRateLimits() {
+    const epoch = this.accountEpoch;
     try {
       await this.ensureStarted();
-      const result = await this._rpcRaw('account/rateLimits/read', {}, 10000);
-      const normalized = normalizeRateLimitsPayload(result);
+      const result = await this._rpcRaw('account/rateLimits/read', {}, 10000).catch(()=>null);
+      if (epoch !== this.accountEpoch) throw new Error('Account changed');
+      let normalized = normalizeRateLimitsPayload(result);
+      if (!normalized?.plan) {
+        const response = await this._rpcRaw('account/read', { refreshToken: false }, 4500).catch(()=>null);
+        if (epoch !== this.accountEpoch) throw new Error('Account changed');
+        const account = response?.account;
+        if (response && Object.hasOwn(response, 'account') && account?.type !== 'chatgpt') {
+          if (!this.#signedOut) this._forgetAccount();
+          this.#signedOut = true;
+          return { windows: [], fetchedAt: null, stale: false };
+        }
+        const plan = account?.type === 'chatgpt' ? planName(account.planType ?? account.plan_type) : null;
+        if (plan) normalized = { ...normalized, plan, windows: normalized?.windows || [], fetchedAt: normalized?.fetchedAt ?? null };
+      }
+      // An account change can also arrive through a poll without a prior notification.
+      // Only compare opaque IDs inside the client. Never attach them to stats or logs.
+      const id = result?.accountId ?? result?.account_id;
+      if ((id && this.#activeAccount && id !== this.#activeAccount) ||
+          (normalized?.plan && this.lastRateLimits?.plan && normalized.plan !== this.lastRateLimits.plan)) {
+        this._forgetAccount();
+      }
+      if (typeof id === 'string' && id) this.#activeAccount = id;
       if (normalized) {
+        this.#signedOut = false;
         this.lastRateLimits = normalized;
-        return { ...normalized, stale: false };
+        return { ...normalized, stale: !normalized.fetchedAt };
       }
       throw new Error('Empty rateLimits response');
     } catch {
@@ -322,10 +391,13 @@ export class CodexAppServerClient extends EventEmitter {
   }
 
   async readUsage() {
+    const epoch = this.accountEpoch;
     try {
+      if (this.#signedOut) throw new Error('No ChatGPT account');
       await this.ensureStarted();
       const result = await this._rpcRaw('account/usage/read', {}, 10000);
       const normalized = normalizeUsagePayload(result);
+      if (epoch !== this.accountEpoch) throw new Error('Account changed');
       if (normalized) {
         this.lastUsage = normalized;
         return { ...normalized, stale: false };

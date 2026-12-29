@@ -1,6 +1,6 @@
 {
   "name": "codex-borealis",
-  "version": "0.7.0-beta.2",
+  "version": "1.0.0",
   "description": "Unofficial Borealis ceramic theme & live quota dock for OpenAI Codex Desktop (GPL-3.0 port of RMvdesi/prism-borealis-console).",
   "license": "GPL-3.0-only",
   "type": "module",
@@ -12,7 +12,9 @@
     "stop": "node ./bin/codex-borealis.mjs stop",
     "status": "node ./bin/codex-borealis.mjs status",
     "launch": "node ./bin/codex-borealis.mjs launch",
-    "test": "node --test ./tests/unit.test.mjs ./tests/release.test.mjs"
+    "test": "node --test ./tests/unit.test.mjs ./tests/release.test.mjs",
+    "test:ui": "node ./tests/ui-smoke.mjs",
+    "build:windows": "pwsh -NoProfile -File ./installer/build.ps1 -Test"
   },
   "engines": {
     "node": ">=22.0.0"

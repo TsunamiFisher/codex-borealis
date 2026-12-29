@@ -5,3 +5,5 @@ node_modules/
 .DS_Store
 Thumbs.db
 dist/
+/src/demo-walls/
+/src/featured-walls/

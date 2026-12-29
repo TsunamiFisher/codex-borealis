@@ -32,9 +32,9 @@ html[data-br-palette][data-br-polarity=dark]{
 
 /* 1. Ambient Conversation Stage (Poisson radial capsules + 2-layer pastel fluid hills) */
 [data-cb-ambient-surface="1"]{position:relative!important;isolation:isolate}
-[data-cb-ambient-surface="1"] > :not(.cb-ambient-host):not(#codex-borealis-stage){position:relative;z-index:1}
+[data-cb-ambient-surface="1"] > :not(.cb-ambient-host):not(.cb-chat-wall):not(#codex-borealis-stage){position:relative;z-index:2}
 .cb-ambient-host{
- position:absolute;inset:0;z-index:0;pointer-events:none;overflow:hidden;contain:layout style paint;
+ position:absolute;inset:0;z-index:1;pointer-events:none;overflow:hidden;contain:layout style paint;
  --ag-br-wave-col:#D97543
 }
 .cb-ambient-dots-canvas{position:absolute;inset:0;z-index:1;width:100%;height:100%;display:block;pointer-events:none}
@@ -65,6 +65,44 @@ html[data-br-palette][data-br-polarity=dark]{
  transition:width 320ms var(--cb-sp-fast),height 320ms var(--cb-sp-fast),transform 320ms var(--cb-sp-fast),border-radius 320ms var(--cb-sp-fast),filter .18s var(--cb-eo),background-color .28s var(--cb-eo),box-shadow .28s var(--cb-eo)
 }
 .ag-br-orb-btn:focus-visible{outline:2px solid var(--br-ac);outline-offset:2px}
+/* A separate, non-interactive layer. The native stop / steer glyph stays legible. */
+.cb-orb-halo{
+ --glow:var(--br-ac,#6798ff);position:absolute;inset:0;z-index:1;pointer-events:none;
+ width:34px;height:34px;margin:auto;opacity:0;transition:opacity .2s ease
+}
+.cb-orb-halo i{display:none;position:absolute;inset:0;box-sizing:border-box}
+.ag-br-orb-slot[data-cb-phase="thinking"] .cb-orb-halo{
+ opacity:.91;animation:cb-petal-turn 6s linear infinite
+}
+.ag-br-orb-slot[data-cb-phase="thinking"] .cb-orb-halo i{
+ display:block;inset:-1px 11px 17px;border-radius:62% 62% 46% 46%;transform-origin:50% 100%;
+ background:linear-gradient(165deg,color-mix(in srgb,var(--glow) 66%,white),transparent 74%);
+ box-shadow:0 -2px 6px color-mix(in srgb,var(--glow) 36%,transparent);
+ animation:cb-petal-breathe 2.2s ease-in-out infinite
+}
+.cb-orb-halo i:nth-child(1){--turn:0deg}
+.cb-orb-halo i:nth-child(2){--turn:90deg;--glow:#53cdb5;animation-delay:-.55s!important}
+.cb-orb-halo i:nth-child(3){--turn:180deg;animation-delay:-1.1s!important}
+.cb-orb-halo i:nth-child(4){--turn:270deg;--glow:#86aaff;animation-delay:-1.65s!important}
+.ag-br-orb-slot[data-cb-phase="tool"] .cb-orb-halo{
+ opacity:1;border-radius:50%;background:conic-gradient(transparent 8%,#67d4bd 34%,transparent 35% 58%,#8baaff 84%,transparent 85%);
+ mask:radial-gradient(closest-side,transparent 83%,#000 88% 95%,transparent 99%);
+ animation:cb-petal-turn 1.35s linear infinite
+}
+.ag-br-orb-slot[data-cb-phase="waiting"] .cb-orb-halo{
+ border-radius:50%;border:1.5px solid #e6a443;opacity:1;
+ box-shadow:0 0 7px #ea9d3d75,inset 0 0 5px #ffcf6b66;animation:cb-wait-breathe 2.6s ease-in-out infinite
+}
+.ag-br-orb-slot[data-orb-state="steer"] .cb-orb-halo{width:44px;border-radius:99px;animation:none}
+.ag-br-orb-slot[data-orb-state="steer"] .cb-orb-halo i{display:none}
+.ag-br-orb-slot[data-cb-phase="done"] .cb-orb-halo{border-radius:50%;border:1px solid #66c99c;animation:cb-done-pulse .45s ease-out}
+@keyframes cb-petal-turn{to{transform:rotate(1turn)}}
+@keyframes cb-petal-breathe{
+ 0%,100%{transform:rotate(var(--turn)) scale(.76,.85);opacity:.58}
+ 50%{transform:rotate(var(--turn)) scale(1.08,1.08);opacity:1}
+}
+@keyframes cb-wait-breathe{0%,100%{transform:scale(.94);opacity:.62}50%{transform:scale(1.04);opacity:1}}
+@keyframes cb-done-pulse{0%{transform:scale(.7);opacity:0}25%{opacity:1}100%{transform:scale(1.26);opacity:0}}
 .ag-br-orb-slot[data-orb-state="idle"] .ag-br-orb-btn{cursor:default}
 .ag-br-orb-slot[data-hovered="true"]:is([data-orb-state="ready"],[data-orb-state="voice"],[data-orb-state="steer"]) .ag-br-orb-btn{transform:scale(1.045)}
 .ag-br-orb-slot[data-hovered="true"][data-orb-state="running"] .ag-br-orb-btn{transform:scale(1.025);filter:brightness(1.06)}
@@ -131,8 +169,9 @@ html[data-br-palette][data-br-polarity=dark]{
 .ag-br-lv-chip-in{animation:ag-br-lv-chip-in 280ms var(--cb-sp-fast)}
 
 /* Pause & reduced motion */
-html[data-cb-host-paused="1"] .ag-br-orb-slot *,
-html[data-cb-host-paused="1"] .cb-ambient-host *{animation-play-state:paused!important}
+html[data-cb-host-paused] .ag-br-orb-slot *,
+html[data-cb-host-paused] .cb-ambient-host *{animation-play-state:paused!important}
 @media(prefers-reduced-motion:reduce){
+ .cb-orb-halo i{transform:rotate(var(--turn))}
  .ag-br-orb-slot,.ag-br-orb-slot *,.ag-br-celebrate-burst *{animation:none!important;transition-duration:.001ms!important}
 }

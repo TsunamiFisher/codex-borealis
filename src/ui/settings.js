@@ -1,5 +1,5 @@
 // GPL-3.0-only • Borealis full 7-tab settings drawer with persistence, FPS modes & ceramic audio.
-function installSettings({ w, d, h, box, stage, on, prefs: p, ac, read, pause, wake, toggle, resetStage, onPolarityChange, onOrbModeChange, onHostPrefsChange, persist, playAudio, setAudioEnabled }) {
+function installSettings({ w, d, h, box, stage, on, prefs: p, ac, read, pause, wake, toggle, resetStage, onPolarityChange, onOrbModeChange, onHostPrefsChange, onWallTheme, persist, playAudio, setAudioEnabled }) {
   const N = (c, t, tag = 'div') => el(d, tag, 'cb-' + c, t);
   const add = (n, ...xs) => { n.append(...xs); return n; };
 
@@ -80,13 +80,16 @@ function installSettings({ w, d, h, box, stage, on, prefs: p, ac, read, pause, w
   rail.setAttribute('aria-label', '设置分类');
 
   const closeBtn = tool('close', '关闭设置', () => { playAudio('tap'); close(); });
-  const header = add(N('head'), icon('codex', 23), N('brand', 'Borealis'), N('badge', 'Beta'), closeBtn);
+  const channel = META.appVersion.match(/-(rc|beta|alpha)\.(\d+)$/);
+  const badge = channel ? channel[1].toUpperCase() + channel[2] : 'v' + META.appVersion;
+  const header = add(N('head'), icon('codex', 23), N('brand', 'Borealis'), N('badge', badge), closeBtn);
   const shellWrap = add(N('inner'), rail, add(N('pane'), title, main));
   add(dlg, header, shellWrap);
   add(d.body, tools, scrim, dlg);
 
   const layer = N('texture');
   d.querySelector('.ag-br-home-stage-layer').append(layer);
+  const walls = createWallpapers({ d, h, layer, p, ac, on, onWallTheme });
 
   const choices = (k) => [...d.querySelectorAll('.ag-br-home-bar button[data-' + k + ']')];
   const palettes = choices('preset');
@@ -96,6 +99,7 @@ function installSettings({ w, d, h, box, stage, on, prefs: p, ac, read, pause, w
   const tabs = new Map();
   const updates = [];
   let current = 'look';
+  let cleanupPage = null;
 
   const bind = (fn) => { updates.push(fn); fn(); };
   const activeSkin = () => read().skin || skins.find((b) => b.getAttribute('aria-pressed') === 'true')?.dataset.skin || skins[0]?.dataset.skin;
@@ -103,6 +107,9 @@ function installSettings({ w, d, h, box, stage, on, prefs: p, ac, read, pause, w
   function sync(save = false) {
     for (const k of flags) h.toggleAttribute('data-hide-' + k, !p[k]);
     h.dataset.wall = p.wall;
+    h.dataset.wallFit = p.wallFit || 'cover';
+    h.dataset.wallPos = p.wallPos || 'center';
+    walls.sync();
     h.setAttribute('data-ag-br-fps', p.fps === 'full' ? 'native' : p.fps);
     h.style.setProperty('--texture', p.strength / 100);
     h.style.setProperty('--zoom', p.zoom / 100);
@@ -173,7 +180,10 @@ function installSettings({ w, d, h, box, stage, on, prefs: p, ac, read, pause, w
   on(document, 'pointerdown', () => close(false), true);
   on(document, 'keydown', (e) => { if (e.key === 'Escape' && dlg.open) close(); }, true);
   on(w, 'resize', position);
-  ac.signal.addEventListener('abort', () => close(false), { once: true });
+  ac.signal.addEventListener('abort', () => {
+    if (cleanupPage) { try { cleanupPage(); } catch {} cleanupPage = null; }
+    close(false);
+  }, { once: true });
 
   for (const [k, name] of Object.entries(pages)) {
     const b = B('tab', name, () => { playAudio('tap'); show(k); }, icon(k, 17), N('name', name, 'span'));
@@ -204,8 +214,8 @@ function installSettings({ w, d, h, box, stage, on, prefs: p, ac, read, pause, w
       } else {
         p[key] = !p[key];
         if (key === 'sound') setAudioEnabled?.(p.sound);
-        if (['ambientFx', 'actionOrb', 'celebrate', 'hourChime', 'bubble', 'raised', 'mark'].includes(key)) {
-          onHostPrefsChange?.();
+        if (['ambientFx', 'actionOrb', 'idlePause', 'quotaForecast', 'celebrate', 'hourChime', 'bubble', 'raised', 'mark'].includes(key)) {
+          onHostPrefsChange?.(key);
         }
         playAudio(p[key] ? 'toggle_on' : 'toggle_off');
       }
@@ -252,7 +262,7 @@ function installSettings({ w, d, h, box, stage, on, prefs: p, ac, read, pause, w
   function grid(kind, items) {
     const g = N('grid');
     g.dataset.kind = kind;
-    for (const [id, name, action, bg] of items) {
+    for (const [id, name, action, bg, tag] of items) {
       const art = N('art');
       art.dataset.art = id;
       if (kind === 'skin') {
@@ -261,6 +271,9 @@ function installSettings({ w, d, h, box, stage, on, prefs: p, ac, read, pause, w
         art.append(pearl);
       } else if (kind === 'preset') {
         add(art, N('sun'), N('hill'), N('pebble'));
+      } else if (kind === 'featured') {
+        art.style.backgroundImage = 'url("' + bg + '")';
+        if (tag) art.append(N('wall-tag', tag, 'span'));
       } else {
         art.dataset.wall = id;
       }
@@ -285,6 +298,8 @@ function installSettings({ w, d, h, box, stage, on, prefs: p, ac, read, pause, w
   function show(page) {
     current = page;
     updates.length = 0;
+    walls.bindLibrary(null);
+    if (cleanupPage) { try { cleanupPage(); } catch {} cleanupPage = null; }
     main.replaceChildren();
     title.textContent = pages[page];
     for (const [k, b] of tabs) b.setAttribute('aria-pressed', String(k === page));
@@ -323,24 +338,303 @@ function installSettings({ w, d, h, box, stage, on, prefs: p, ac, read, pause, w
         main.append(jump('调整桌宠大小', 'pet'));
         break;
       case 'walls': {
+        if (META.featured.length) {
+          main.append(N('caption', '精选壁纸'));
+          grid('featured', META.featured.map(item => [
+            item.id, item.title, () => { p.wall = item.id; }, item.thumb, item.tag,
+          ]));
+          const motionCard = add(N('group cb-featured-controls'),
+            sw('精选壁纸动效', 'featuredMotion', '为精选壁纸叠加轻柔环境光影，关闭后使用静态原图。'));
+          main.append(motionCard);
+          bind(() => { motionCard.hidden = !featuredWall(p.wall); });
+        }
         main.append(N('caption', '首页背景'));
-        grid('wall', [['flow', '原生流光'], ['dots', '点阵纸'], ['grid', '方格纸'], ['plain', '纯色']].map(([id, name]) => [id, name, () => { p.wall = id; }]));
+        grid('wall', [['flow', '原生流光'], ['dots', '点阵纸'], ['grid', '方格纸'], ['plain', '纯色'], ['gallery','自动轮换'], ['engine','Wallpaper Engine']].map(([id, name]) => [id, name, () => { p.wall = id; }]));
+        const status=N('wall-status');
+        status.setAttribute('role','status');
+        const pick=N('album-input',null,'input');
+        pick.type='file'; pick.multiple=true; pick.accept='image/jpeg,image/png,image/webp';pick.hidden=true;
+        pick.onchange=()=>{
+          const files=Array.from(pick.files);pick.value='';
+          if(files.length)walls.importPhotos(files);
+        };
+        const next=B('wall-btn','下一张',()=>walls.next());
+        const choose=B('wall-btn','选择照片',()=>pick.click());
+        const reset=B('wall-btn','恢复内置',()=>{
+          if(!walls.hasPhotos())return;
+          if(window.confirm('清空 Borealis 保存的壁纸副本并恢复内置背景？原始照片会保留。')) walls.importPhotos([]);
+        });
+        const album=add(N('wall-controls'),pick,add(N('wall-actions'),choose,next,reset),
+          segmented('rotate',[[0,'手动'],[5,'5 分'],[15,'15 分'],[60,'每小时'],[1440,'每天']]),
+          N('note','默认轮换 4 套内置背景。选 1–8 张照片可替换相册，仅在本机保存缩小副本。'));
+
+        // Wallpaper Engine full downloaded library picker + rotate + follow desktop
+        const weModeBar = segmented('weMode', [['pick', '自选壁纸'], ['rotate', '库内轮换'], ['follow', '跟随桌面']]);
+        const weRefreshBtn = B('wall-btn', '刷新壁纸库', () => { playAudio('tap'); walls.refresh(); });
+        const weNextBtn = B('wall-btn', '下一张', () => { playAudio('tap'); walls.next(); });
+        const weRotateBar = segmented('rotate', [[0, '手动'], [5, '5 分'], [15, '15 分'], [60, '每小时'], [1440, '每天']]);
+        const weVideoCard = add(N('group cb-we-video-card'),
+          sw('动态视频播放', 'weVideo', 'MP4 / WebM 视频会在暂停或闲置时休眠。'),
+          sw('优先播放 GIF 预览', 'weGif', '仅影响带 GIF 的场景。开启后可看动态预览，关闭时优先使用高清背景。')
+        );
+
+        const weSearch = N('we-search', null, 'input');
+        weSearch.type = 'search';
+        weSearch.placeholder = '搜索已下载壁纸…';
+        weSearch.setAttribute('aria-label', '搜索壁纸库');
+
+        const weFilters = N('we-filters');
+        const weCount = N('we-count', '', 'span');
+        const weToolbar = add(N('we-toolbar'), weFilters, weCount);
+        const weGrid = N('we-grid');
+        const weEmpty = N('we-empty');
+        const weMoreBtn = B('action cb-we-more', '加载更多', () => {
+          playAudio('tap');
+          wePageLimit += 24;
+          renderWeGrid();
+        });
+        weMoreBtn.hidden = true;
+        weEmpty.hidden = true;
+
+        let weQuery = '';
+        let weFilter = 'all';
+        let wePageLimit = 24;
+        const weCards = new Map();
+
+        const filterButtons = new Map();
+        for (const [fk, flabel] of [['all', '全部'], ['video', '视频'], ['other', '场景/其他']]) {
+          const fb = B('we-chip', flabel, () => {
+            if (weFilter === fk) return;
+            weFilter = fk;
+            wePageLimit = 24;
+            playAudio('tap');
+            renderWeGrid();
+          });
+          filterButtons.set(fk, fb);
+          weFilters.append(fb);
+        }
+
+        function releaseThumbVideos() {
+          for (const v of weGrid.querySelectorAll('video.cb-we-media')) {
+            try { v.pause(); v.removeAttribute('src'); v.load(); } catch {}
+          }
+        }
+        cleanupPage = releaseThumbVideos;
+
+        function hydrateThumb(id, thumbEl, item, thumbsMap) {
+          const entry = thumbsMap.get(id);
+          if (!entry || thumbEl.dataset.thumbUrl === entry.url) return;
+          thumbEl.dataset.thumbUrl = entry.url;
+          const prevMedia = thumbEl.querySelector('.cb-we-media');
+          if (prevMedia) {
+            if (prevMedia.tagName === 'VIDEO') {
+              try { prevMedia.pause(); prevMedia.removeAttribute('src'); prevMedia.load(); } catch {}
+            }
+            prevMedia.remove();
+          }
+          if (entry.kind === 'video') {
+            const v = el(d, 'video', 'cb-we-media');
+            v.muted = true;
+            v.defaultMuted = true;
+            v.playsInline = true;
+            v.preload = 'metadata';
+            v.setAttribute('aria-hidden', 'true');
+            v.src = entry.url;
+            thumbEl.prepend(v);
+          } else {
+            const im = el(d, 'img', 'cb-we-media');
+            im.alt = '';
+            im.decoding = 'async';
+            im.loading = 'lazy';
+            im.src = entry.url;
+            thumbEl.prepend(im);
+          }
+        }
+
+        function syncWeCardSelection() {
+          const st = walls.libraryState();
+          const activeId = st.shownId || p.weId || '';
+          for (const [id, rec] of weCards.entries()) {
+            rec.btn.setAttribute('aria-pressed', String(id === activeId));
+          }
+        }
+
+        function renderWeGrid() {
+          const st = walls.libraryState();
+          const lib = st.lib;
+          const items = lib?.items || [];
+          const q = weQuery.trim().toLowerCase();
+          const videoTotal = items.filter(it => it.hasVideo).length;
+          for (const [fk, fb] of filterButtons.entries()) {
+            fb.setAttribute('aria-pressed', String(weFilter === fk));
+            if (fk === 'all') fb.textContent = items.length ? '全部' : '全部';
+            else if (fk === 'video') fb.textContent = videoTotal ? '视频 ' + videoTotal : '视频';
+          }
+
+          const filtered = items.filter(it => {
+            if (weFilter === 'video' && !it.hasVideo) return false;
+            if (weFilter === 'other' && it.hasVideo) return false;
+            if (q && !it.title.toLowerCase().includes(q) && !it.id.toLowerCase().includes(q)) return false;
+            return true;
+          });
+
+          weCount.textContent = items.length ? ('共 ' + filtered.length + ' 项') : '';
+          releaseThumbVideos();
+          weCards.clear();
+          weGrid.replaceChildren();
+
+          if (st.loading && !items.length) {
+            weGrid.hidden = true;
+            weMoreBtn.hidden = true;
+            weEmpty.hidden = false;
+            weEmpty.textContent = '正在扫描本机 Steam / Wallpaper Engine 壁纸库…';
+            return;
+          }
+          if (!items.length) {
+            weGrid.hidden = true;
+            weMoreBtn.hidden = true;
+            weEmpty.hidden = false;
+            weEmpty.textContent = lib?.state === 'empty'
+              ? '已找到 Wallpaper Engine 目录，但暂未发现已下载壁纸'
+              : '未检测到 Steam 版 Wallpaper Engine 已下载壁纸';
+            return;
+          }
+          if (!filtered.length) {
+            weGrid.hidden = true;
+            weMoreBtn.hidden = true;
+            weEmpty.hidden = false;
+            weEmpty.textContent = '没有匹配的壁纸，试试换个关键词或筛选条件';
+            return;
+          }
+
+          weEmpty.hidden = true;
+          weGrid.hidden = false;
+          const slice = filtered.slice(0, wePageLimit);
+          const activeId = st.shownId || p.weId || '';
+          const needThumbs = [];
+
+          for (const item of slice) {
+            const thumb = N('we-thumb');
+            if (item.hasVideo) thumb.append(N('we-tag', '视频', 'span'));
+            else if (item.hasScenePkg) thumb.append(N('we-tag', item.animatedPreview ? '场景 · GIF' : '场景', 'span'));
+            else if (item.animatedPreview) thumb.append(N('we-tag', 'GIF', 'span'));
+            if (lib?.activeId && item.id === lib.activeId) thumb.append(N('we-desk', '桌面', 'span'));
+            thumb.append(add(N('tick'), icon('check', 11)));
+
+            const nameNode = N('we-title', item.title);
+            const card = B('we-card', item.title, () => {
+              playAudio('tap');
+              walls.pickEngine(item.id);
+              sync(true);
+            }, thumb, nameNode);
+            card.title = item.title;
+            card.dataset.weId = item.id;
+            card.setAttribute('aria-pressed', String(item.id === activeId));
+            weGrid.append(card);
+            weCards.set(item.id, { btn: card, thumb, item });
+
+            if (st.thumbs.has(item.id)) hydrateThumb(item.id, thumb, item, st.thumbs);
+            else needThumbs.push(item.id);
+          }
+
+          const remaining = filtered.length - slice.length;
+          if (remaining > 0) {
+            weMoreBtn.hidden = false;
+            weMoreBtn.textContent = '加载更多（剩余 ' + remaining + ' 项）';
+          } else {
+            weMoreBtn.hidden = true;
+          }
+
+          if (needThumbs.length) walls.requestThumbs(needThumbs);
+        }
+
+        weSearch.oninput = () => {
+          weQuery = weSearch.value;
+          wePageLimit = 24;
+          renderWeGrid();
+        };
+
+        const wePicker = add(N('we-picker'), weSearch, weToolbar, weEmpty, weGrid, weMoreBtn);
+        const engine = add(
+          N('wall-controls cb-we-controls'),
+          weModeBar,
+          add(N('wall-actions'), weRefreshBtn, weNextBtn),
+          weRotateBar,
+          weVideoCard,
+          wePicker,
+          N('note', '只读扫描本机 Steam / Wallpaper Engine 已下载壁纸库，不启动软件、不运行网页脚本、不修改桌面壁纸。')
+        );
+
+        walls.status(status, () => { reset.disabled = !walls.hasPhotos(); });
+        walls.bindLibrary((reason, hydratedIds) => {
+          if (reason === 'thumbs' && Array.isArray(hydratedIds)) {
+            const st = walls.libraryState();
+            for (const id of hydratedIds) {
+              const rec = weCards.get(id);
+              if (rec) hydrateThumb(id, rec.thumb, rec.item, st.thumbs);
+            }
+          } else if (reason === 'active') {
+            syncWeCardSelection();
+          } else if (reason === 'visible') {
+            const st = walls.libraryState();
+            const missing = [];
+            for (const id of weCards.keys()) {
+              if (!st.thumbs.has(id)) missing.push(id);
+            }
+            if (missing.length) walls.requestThumbs(missing);
+          } else {
+            renderWeGrid();
+          }
+        });
+
+        main.append(status, album, engine);
+        bind(() => {
+          album.hidden = p.wall !== 'gallery';
+          engine.hidden = p.wall !== 'engine';
+          status.hidden = !isMediaWall(p.wall);
+          weNextBtn.hidden = p.weMode !== 'rotate';
+          weRotateBar.hidden = p.weMode !== 'rotate';
+          if (engine.hidden && weCards.size) {
+            releaseThumbVideos();
+            weCards.clear();
+            weGrid.replaceChildren();
+          } else if (!engine.hidden && !weCards.size) renderWeGrid();
+          else if (!engine.hidden) syncWeCardSelection();
+        });
+        if (p.wall === 'engine') renderWeGrid();
+        const fitBar = segmented('wallFit', [['cover', '铺满裁切'], ['contain', '完整柔光']], () => onHostPrefsChange?.());
+        const posBar = segmented('wallPos', [['center', '居中'], ['top', '偏上'], ['bottom', '偏下']], () => onHostPrefsChange?.());
+        const scopeBar = segmented('wallScope', [['tint', '随色联动'], ['extend', '延伸聊天'], ['home', '仅首页']], () => onHostPrefsChange?.());
+        const stackRow = (labelText, ctrl) => add(N('stack-row'), N('label', labelText), ctrl);
+        const adapt = group(
+          '画面适配与全窗联动',
+          stackRow('比例模式', fitBar),
+          stackRow('画面对齐', posBar),
+          stackRow('侧栏与聊天页', scopeBar)
+        );
+        const adaptNote = N('note', '「完整柔光」不裁切画面，四周用当前壁纸模糊补边；「随色联动」从壁纸取色，同步侧栏、聊天气泡与波浪；「延伸聊天」在聊天页轻雾铺底。');
         const range = N('slider', null, 'input');
         const value = N('value');
         range.type = 'range';
         range.min = 10;
         range.max = 100;
         range.value = p.strength;
-        range.setAttribute('aria-label', '纹理浓度');
-        range.oninput = () => { p.strength = +range.value; sync(false); };
+        range.setAttribute('aria-label', '背景浓度');
+        range.oninput = () => { p.strength = +range.value; sync(false); onHostPrefsChange?.(); };
         range.onchange = () => persist?.();
-        const strength = group('纹理', row('浓度', value), range);
+        const strength = group('背景', row('浓度', value), range);
         bind(() => {
+          const useMedia = isMediaWall(p.wall);
+          adapt.hidden = !useMedia;
+          adaptNote.hidden = !useMedia;
+          if (adapt.previousElementSibling?.classList.contains('cb-caption')) {
+            adapt.previousElementSibling.hidden = !useMedia;
+          }
           value.textContent = p.strength + '%';
-          range.disabled = !['dots', 'grid'].includes(p.wall);
+          range.disabled = !(useMedia || ['dots','grid'].includes(p.wall));
           strength.style.opacity = range.disabled ? '.5' : '1';
         });
-        main.append(N('note', '点阵纸和方格纸可调浓度。背景颜色随画室配色变化。'));
+        main.append(adaptNote, N('note', '降低浓度可让文字更清晰。背景底色随画室配色变化。'));
         break;
       }
       case 'desk':
@@ -368,9 +662,21 @@ function installSettings({ w, d, h, box, stage, on, prefs: p, ac, read, pause, w
         );
         break;
       case 'info':
+        group('用量提醒', sw('额度预测', 'quotaForecast', '按本次运行最近 30 分钟的消耗估算，至少观察 5 分钟。样本仅存在内存中。'));
         group('性能与帧率', sw('首页动画', 'motion'), fpsControl(), sw('闲置自动暂停', 'idlePause', '18 秒无操作后休眠省电'), sw('陶瓷点击音效', 'sound'), row('切换主题', N('key', 'Alt + Shift + B')));
         main.append(B('action', '还原 Codex', () => { playAudio('tap'); close(false); toggle(); }));
         group('关于', row('Codex Borealis', N('value', META.appVersion)), row('Borealis 引擎', N('value', META.upstreamVersion), 'RMvdesi'), row('开源许可', N('value', 'GPL-3.0-only')));
+        if (META.nativeUpdates) {
+          main.append(B('action', '打开更新助手', (event) => {
+            if (event.isTrusted) sendHost({type:'showUpdateWindow'});
+          }), N('note','在助手中点击「检查更新」才会访问 GitHub。'));
+        } else {
+          const releases = N('action', '在 GitHub 查看新版本', 'a');
+          releases.href = 'https://github.com/TsunamiFisher/codex-borealis/releases';
+          releases.target = '_blank';
+          releases.rel = 'noopener noreferrer';
+          main.append(releases);
+        }
         main.append(N('note', '非官方开源移植，设置自动保存至本机。开启时自动暂停旧 Prism 后台动画，关闭即恢复。'));
         break;
     }
@@ -378,5 +684,5 @@ function installSettings({ w, d, h, box, stage, on, prefs: p, ac, read, pause, w
   }
 
   sync(false);
-  return { sync };
+  return { sync, wallpaper:walls.receive };
 }

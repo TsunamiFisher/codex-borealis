@@ -49,3 +49,18 @@ export function statsCaption(stats, quota, time) {
   if (!at) return '等待同步';
   return ((source ? source.stale : stats.stale) ? '缓存 · ' : '更新 · ') + time(at);
 }
+
+export function forecastHint(pool, sync, now = Date.now()) {
+  const f = pool?.forecast;
+  if (!f || !Number.isFinite(sync?.at) || sync.stale || sync.at > now || now - sync.at >= 180000 ||
+      !(pool.reset > now && pool.left > 0) || !(f.sampledMinutes >= 5 && f.sampledMinutes <= 30) ||
+      !Number.isFinite(f.remainingMinutes) || f.remainingMinutes <= 0) return null;
+  const m = f.remainingMinutes;
+  const duration = m < 60 ? (m < 5 ? '不足 5 分钟' : '约 ' + Math.round(m / 5) * 5 + ' 分钟')
+    : '约 ' + (Math.round(m / 30) / 2) + ' 小时';
+  return {
+    label: f.untilReset ? '预计可用到重置' : '预计还可用' + duration,
+    detail: '按近 ' + f.sampledMinutes + ' 分钟的消耗速度估算，实际用量会随任务变化。',
+    warning: !f.untilReset && m <= 30,
+  };
+}

@@ -11,7 +11,39 @@ function createLivingFx({ prefs, getPolarity, isEnabled, isHomeActive, playHostA
   const styleEl = el(doc, 'style', '', livingCSS);
   let dead = false;
 
-  const isPaused = () => !isEnabled() || prefs.paused || doc.hidden || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+  const IDLE_MS = 18000;
+  let lastInput = nowMs(), idleTimer = 0, inactive = false;
+  const isPaused = () => !isEnabled() || prefs.paused || doc.hidden || ambLocalBlur || reducedMotion?.matches ||
+    (prefs.idlePause && inactive && !ambRunning);
+  function syncMotion() {
+    if (dead) return;
+    const paused = Boolean(isPaused());
+    html.toggleAttribute('data-cb-host-paused', isEnabled() && paused);
+    if (paused) {
+      stopAmbDots(false);
+      stopAmbWave();
+      if (orbRaf) cancelAnimationFrame(orbRaf);
+      orbRaf = orbLastDraw = 0;
+    } else {
+      syncAmbWave();
+      if (dotRedraw || !dotInit || dotPDirty) scheduleDots();
+      ensureOrbLoop();
+    }
+  }
+  function checkIdle() {
+    idleTimer = 0;
+    if (dead || !isEnabled() || !prefs.idlePause) return;
+    const remaining = lastInput + IDLE_MS - nowMs();
+    if (remaining > 0) idleTimer = setTimeout(checkIdle, remaining);
+    else { inactive = true; syncMotion(); }
+  }
+  function activity() {
+    if (dead || !isEnabled()) return;
+    lastInput = nowMs();
+    if (!idleTimer && prefs.idlePause) idleTimer = setTimeout(checkIdle, IDLE_MS);
+    if (inactive) { inactive = false; syncMotion(); }
+  }
   const fpsIntervalMs = (fast) => (prefs.fps === '30' ? 32.5 : prefs.fps === '60' ? 15.5 : fast ? 7.8 : 15.5);
 
   // =========================================================================
@@ -142,7 +174,7 @@ function createLivingFx({ prefs, getPolarity, isEnabled, isHomeActive, playHostA
   }
 
   let ambSurf = null, ambHost = null, ambDots = null, ambCtx = null, ambBack = null, ambFront = null;
-  let ambRunning = false, ambLocalBlur = false;
+  let ambRunning = false, ambLocalBlur = !doc.hasFocus();
   let dotRaf = 0, dotField = null, dotW = 0, dotH = 0, dotDpr = 1, dotCw = 0, dotCh = 0;
   let dotHovering = false, dotTracking = false, dotPresence = 0, dotLastTick = 0, dotInit = false, dotRedraw = false, dotActive = false;
   let dotTx = 0, dotTy = 0, dotRx = 0, dotRy = 0, dotPx = -9999, dotPy = -9999, dotPDirty = false, ambRect = null, ambRectAt = 0;
@@ -168,7 +200,7 @@ function createLivingFx({ prefs, getPolarity, isEnabled, isHomeActive, playHostA
     }
   }
   function canRunAmb() {
-    return !dead && isEnabled() && prefs.ambientFx && !isHomeActive() && Boolean(ambHost?.isConnected) && !isPaused() && !ambLocalBlur;
+    return !dead && prefs.ambientFx && !isHomeActive() && Boolean(ambHost?.isConnected) && !isPaused();
   }
   function stepWave(ts) {
     waveRaf = 0;
@@ -182,20 +214,20 @@ function createLivingFx({ prefs, getPolarity, isEnabled, isHomeActive, playHostA
     if (Math.abs(tgt - waveEnergy) < 0.015) waveEnergy = tgt;
     wavePhase += dt * (0.28 + 1.17 * waveEnergy) * 0.95;
     const busy = waveEnergy > 0 || tgt > 0;
-    const minMs = Math.max(fpsIntervalMs(false), busy ? WAVE_RUN_MS : 68);
+    const minMs = Math.max(fpsIntervalMs(false), busy && !inactive ? WAVE_RUN_MS : 68);
     if (!waveLastDraw || now - waveLastDraw >= minMs) {
       waveLastDraw = now;
       renderWave(wavePhase, waveEnergy);
     }
-    if (busy) {
+    if (busy && !inactive) {
       waveRaf = requestAnimationFrame(stepWave);
     } else {
-      wavePaceTmr = setTimeout(() => { wavePaceTmr = 0; syncAmbWave(); }, Math.max(WAVE_IDLE_MS, fpsIntervalMs(false) * 2));
+      wavePaceTmr = setTimeout(() => { wavePaceTmr = 0; if (canRunAmb()) waveRaf = requestAnimationFrame(stepWave); }, Math.max(WAVE_IDLE_MS, fpsIntervalMs(false) * 2));
     }
   }
   function syncAmbWave() {
     if (!canRunAmb()) { stopAmbWave(); return; }
-    if (ambRunning && wavePaceTmr) { clearTimeout(wavePaceTmr); wavePaceTmr = 0; }
+    if (ambRunning && !inactive && wavePaceTmr) { clearTimeout(wavePaceTmr); wavePaceTmr = 0; }
     if (!waveRaf && !wavePaceTmr) { waveLastTick = 0; waveRaf = requestAnimationFrame(stepWave); }
   }
   function ensureDotField(w, h) {
@@ -346,9 +378,14 @@ function createLivingFx({ prefs, getPolarity, isEnabled, isHomeActive, playHostA
       unmountAmbient();
       return;
     }
-    const threadComp = doc.querySelector('[data-composer-placement="thread"]');
+    const threadComp = [...doc.querySelectorAll('[data-composer-placement="thread"]')].find(
+      (x) => x.clientWidth > 0 && x.clientHeight > 0 && !x.closest('[data-app-shell-active-page="false"],[hidden]')
+    );
     const surf = threadComp?.closest?.('[data-app-shell-main-surface]') || null;
-    if (!surf || surf.querySelector('.messaging-root')) {
+    const hasVisibleDot = Boolean(surf && [...surf.querySelectorAll('.messaging-root')].some(
+      (m) => m.clientWidth > 0 && m.clientHeight > 0 && !m.closest('[data-app-shell-active-page="false"],[hidden]')
+    ));
+    if (!surf || hasVisibleDot) {
       unmountAmbient();
       return;
     }
@@ -374,7 +411,8 @@ function createLivingFx({ prefs, getPolarity, isEnabled, isHomeActive, playHostA
       dotInit = false;
     }
     const pol = getPolarity();
-    const waveHex = (WAVE_PALETTE[pol] || WAVE_PALETTE.light)[prefs.preset] || '#D97543';
+    const tintWave = html.style.getPropertyValue('--br-wall-wave').trim();
+    const waveHex = tintWave || (WAVE_PALETTE[pol] || WAVE_PALETTE.light)[prefs.preset] || '#D97543';
     ambHost.style.setProperty('--ag-br-wave-col', waveHex);
     if (canRunAmb()) {
       if (!dotInit || dotRedraw) scheduleDots();
@@ -562,6 +600,56 @@ function createLivingFx({ prefs, getPolarity, isEnabled, isHomeActive, playHostA
   const VOICE_RE = /voice|语音/i;
   const SEND_RE = /send|submit|发送|提交/i;
   const HIDE_ATTR = 'data-cb-orb-native-hidden';
+  const REQUEST = '[data-codex-approval-surface]:not([data-codex-approval-surface="false"]),[data-codex-composer-request],[data-composer-request-card],[data-question-for-user]';
+  const ACTIVITY = '[data-in-progress-fixed-content],[data-activity-inline],[data-activity-disclosure],[data-activity-row],[data-activity-title]';
+  const PHASE_MARKER = REQUEST + ',' + ACTIVITY;
+  const HIDDEN = '[data-app-shell-active-page="false"],[data-codex-inactive-chat-pane="true"],[hidden],[aria-hidden="true"],[inert]';
+  const LIVE_STATUS = '[data-live-response-surface] [role="status"] [data-activity-title]';
+  // The current Codex desktop links the command disclosure to the live
+  // status through aria-labelledby. Older commands can stay mounted nearby.
+  function hasLiveCommand(scope, shown) {
+    for (const title of scope.querySelectorAll(LIVE_STATUS)) {
+      if (!shown(title) || title.closest('[data-preview="true"]')) continue;
+      const live = title.closest('[data-live-response-surface]');
+      for (const button of live.querySelectorAll('[data-activity-disclosure][aria-labelledby]')) {
+        if (!button.parentElement?.contains(title) || !shown(button)) continue;
+        const ids = button.getAttribute('aria-labelledby').trim().split(/\s+/);
+        if (ids.some(id => {
+          const label = doc.getElementById(id);
+          return label && (label.contains(title) || title.contains(label));
+        })) return true;
+      }
+    }
+    return false;
+  }
+  const TOOL_LABEL = /^(?:正在)?(?:运行命令|执行命令|执行工具|调用工具|调用了? [^ ]+ 工具|搜索文件|编辑文件|读取文件)|^(?:running (?:a )?command|executing|calling (?:a )?tool|using (?:a )?tool|reading file|editing file|searching files)\b/i;
+  function workPhase(s) {
+    if (s.box.dataset.composerPlacement !== 'thread') return '';
+    const scope = s.box.closest('[data-app-shell-active-page="true"],[data-app-shell-main-surface],main') || s.box;
+    const shown = node => !node.closest(HIDDEN) && node.getClientRects().length > 0;
+    if ([...scope.querySelectorAll(REQUEST)].some(shown)) return 'waiting';
+    if (s.nbKind !== 'stop') return '';
+    if (hasLiveCommand(scope, shown)) return 'tool';
+    // Only examine the host's active status widgets. Never infer approval or
+    // tool use from message text, past commands or a different conversation.
+    const live = scope.querySelectorAll('[data-in-progress-fixed-content],[data-activity-inline]:not([data-activity-inline="false"]),[data-activity-row][aria-busy="true"],[data-activity-disclosure][aria-busy="true"]');
+    for (const row of live) {
+      if (!shown(row)) continue;
+      if (row.matches('[data-activity-disclosure]') || [...row.querySelectorAll('[data-activity-disclosure]')].some(shown)) return 'tool';
+      const label = row.getAttribute('aria-label') || '';
+      if (TOOL_LABEL.test(label.slice(0, 64).trim())) return 'tool';
+    }
+    return 'thinking';
+  }
+  function updatePhase(s, phase) {
+    if (s.phase === phase) return;
+    s.phase = phase;
+    if (phase) s.sl.dataset.cbPhase = phase;
+    else delete s.sl.dataset.cbPhase;
+    const hint = { thinking: '正在处理', tool: '正在执行工具', waiting: '等待你的确认' }[phase];
+    if (hint) s.btn.setAttribute('aria-description', hint);
+    else s.btn.removeAttribute('aria-description');
+  }
   const orbSlots = new Map();
   let orbRaf = 0, orbLastDraw = 0, orbDrawCount = 0;
 
@@ -572,7 +660,7 @@ function createLivingFx({ prefs, getPolarity, isEnabled, isHomeActive, playHostA
   }
   function findNativeActionBtn(box) {
     if (!box) return null;
-    const btns = [...box.querySelectorAll('button:not([data-cb-orb-btn="1"])')];
+    const btns = [...box.querySelectorAll('button:not([data-cb-orb-btn="1"])')].filter(b => !b.closest(REQUEST));
     const stopBtn = btns.find((b) => b.matches('[data-stop-response]:not([data-stop-response="false"])') || STOP_RE.test(b.getAttribute('aria-label') || b.title || ''));
     if (stopBtn) return { btn: stopBtn, kind: 'stop' };
     const submitBtn = btns.find((b) => b.getAttribute('type') === 'submit' || SEND_RE.test(b.getAttribute('aria-label') || b.title || ''));
@@ -600,7 +688,10 @@ function createLivingFx({ prefs, getPolarity, isEnabled, isHomeActive, playHostA
     btn.setAttribute('aria-label', '发送');
     const cv = el(doc, 'canvas', 'ag-br-orb-canvas');
     const c2 = cv.getContext?.('2d') || null;
-    btn.append(cv, buildOrbGlyphs());
+    const halo = el(doc, 'span', 'cb-orb-halo');
+    halo.setAttribute('aria-hidden', 'true');
+    for (let i = 0; i < 4; i++) halo.append(el(doc, 'i'));
+    btn.append(cv, halo, buildOrbGlyphs());
     sl.append(btn);
 
     const s = {
@@ -682,14 +773,15 @@ function createLivingFx({ prefs, getPolarity, isEnabled, isHomeActive, playHostA
       const tk = transKindFor(pv, nx);
       s.rAt = now;
       if (tk) { s.tk = tk; s.tAt = now; s.tCr = now - s.pAt < 450; }
+      if ((nx === 'running' || nx === 'steer') && pv !== 'running' && pv !== 'steer') s.runStartedAt = now;
       if ((pv === 'ready' || pv === 'voice') && nx === 'running') {
-        s.runStartedAt = now;
         s.sl.dataset.launchOut = 'true';
         setTimeout(() => { delete s.sl.dataset.launchOut; }, 260);
       }
       s.st = nx;
       if (s.sTm) { clearTimeout(s.sTm); s.sTm = 0; }
       if (nx === 'settling') {
+        updatePhase(s, s.sr === 'abort' ? 'stopped' : 'done');
         const runDur = s.runStartedAt ? now - s.runStartedAt : 0;
         s.runStartedAt = 0;
         if (s.sr === 'done' && (pv === 'running' || pv === 'steer')) {
@@ -704,6 +796,7 @@ function createLivingFx({ prefs, getPolarity, isEnabled, isHomeActive, playHostA
           if (!dead && s.st === 'settling') { setOrbState(s, 'idle'); detectOrbState(s); }
         }, SETTLE_MS + 20);
       } else {
+        if (pv === 'settling' && (s.phase === 'done' || s.phase === 'stopped')) updatePhase(s, '');
         delete s.sl.dataset.settleAnim;
         delete s.sl.dataset.settleReason;
       }
@@ -737,8 +830,14 @@ function createLivingFx({ prefs, getPolarity, isEnabled, isHomeActive, playHostA
     s.ld = draft.length >= 150;
     s.isH = s.box.dataset.composerPlacement === 'home';
 
+    const phase = workPhase(s);
+    if (phase || s.st !== 'settling') updatePhase(s, phase);
     if (s.nbKind === 'stop') {
       setOrbState(s, hasDraft ? 'steer' : 'running');
+      return;
+    }
+    if (phase === 'waiting') {
+      setOrbState(s, hasDraft ? 'ready' : 'idle');
       return;
     }
     if (s.st === 'running' || s.st === 'steer') {
@@ -796,7 +895,7 @@ function createLivingFx({ prefs, getPolarity, isEnabled, isHomeActive, playHostA
     const pol = getPolarity();
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const key = `${s.st}:${pol}:${prefs.preset}:${s.isH ? 1 : 0}:${s.ld ? 1 : 0}:${s.hov ? 1 : 0}:${wv}:${dpr}`;
-    const staticNow = orbMode(s, now) === 0 && isOrbSettled(s, tgt, now);
+    const staticNow = red || (orbMode(s, now) === 0 && isOrbSettled(s, tgt, now));
     if (staticNow && s.pKey === key) return;
 
     const cw = 52, ch = 36;
@@ -838,20 +937,18 @@ function createLivingFx({ prefs, getPolarity, isEnabled, isHomeActive, playHostA
     if (dead || isPaused() || !prefs.actionOrb || !orbSlots.size) return;
     let maxM = 0;
     for (const s of orbSlots.values()) {
-      if (s.st === 'running' || s.st === 'steer') detectOrbState(s);
       const m = orbMode(s, now);
       if (m > maxM) maxM = m;
     }
     if (!maxM) return;
-    const minStep = fpsIntervalMs(maxM >= 2);
+    const minStep = Math.max(fpsIntervalMs(maxM >= 2), inactive ? 40 : 0);
     const elapsed = orbLastDraw && now >= orbLastDraw ? now - orbLastDraw : minStep;
     if (elapsed >= minStep) {
       const dt = orbLastDraw && now >= orbLastDraw ? Math.min(100, elapsed) : 16;
       orbLastDraw = now;
       for (const s of orbSlots.values()) drawOrbSlot(s, now, dt);
-      syncRunningState();
     }
-    orbRaf = requestAnimationFrame(orbTick);
+    if (!orbRaf && !isPaused()) orbRaf = requestAnimationFrame(orbTick);
   }
   function ensureOrbLoop() {
     if (orbRaf || dead || isPaused() || !prefs.actionOrb || !orbSlots.size) return;
@@ -867,17 +964,18 @@ function createLivingFx({ prefs, getPolarity, isEnabled, isHomeActive, playHostA
   function syncRunningState() {
     let anyRun = false;
     for (const s of orbSlots.values()) {
-      if (s.st === 'running' || s.st === 'steer') { anyRun = true; break; }
+      if ((s.st === 'running' || s.st === 'steer') && s.phase !== 'waiting') { anyRun = true; break; }
     }
     if (anyRun !== ambRunning) {
       ambRunning = anyRun;
-      syncAmbWave();
+      syncMotion();
     }
   }
   function clearOrbs() {
     if (orbRaf) { cancelAnimationFrame(orbRaf); orbRaf = 0; }
     for (const s of orbSlots.values()) s.cleanup();
     orbSlots.clear();
+    ambRunning = false;
   }
   function syncOrbs() {
     if (dead || !isEnabled() || !prefs.actionOrb) {
@@ -900,7 +998,6 @@ function createLivingFx({ prefs, getPolarity, isEnabled, isHomeActive, playHostA
       let s = orbSlots.get(b);
       if (!s) { s = createOrbSlot(b); orbSlots.set(b, s); }
       detectOrbState(s);
-      s.pKey = '';
       drawOrbSlot(s, nowMs(), 0);
     }
     syncRunningState();
@@ -1007,7 +1104,7 @@ function createLivingFx({ prefs, getPolarity, isEnabled, isHomeActive, playHostA
     const box = ev.target?.closest?.('[data-composer-placement="home"],[data-composer-placement="thread"]');
     if (!box) return;
     const s = orbSlots.get(box);
-    if (s) { detectOrbState(s); s.pKey = ''; ensureOrbLoop(); drawOrbSlot(s, nowMs(), 0); }
+    if (s) { detectOrbState(s); syncRunningState(); s.pKey = ''; ensureOrbLoop(); drawOrbSlot(s, nowMs(), 0); }
     else queueSync();
   }, true);
 
@@ -1033,14 +1130,21 @@ function createLivingFx({ prefs, getPolarity, isEnabled, isHomeActive, playHostA
     else if (COPY_RE.test(lbl)) triggerCelebrate('copy', btn);
   }, true);
 
+  for (const name of ['pointermove','pointerdown','keydown','input','wheel','touchstart']) {
+    doc.addEventListener(name, activity, { capture: true, passive: true, signal: lAc.signal });
+  }
   lOn(doc, 'visibilitychange', () => {
-    if (doc.hidden) { stopAmbDots(false); stopAmbWave(); if (orbRaf) { cancelAnimationFrame(orbRaf); orbRaf = 0; } }
-    else sync();
+    if (doc.hidden) syncMotion();
+    else { activity(); sync(); }
   });
-  lOn(window, 'blur', () => { ambLocalBlur = true; stopAmbDots(false); stopAmbWave(); });
-  lOn(window, 'focus', () => { ambLocalBlur = false; sync(); });
+  lOn(window, 'blur', () => { ambLocalBlur = true; syncMotion(); });
+  lOn(window, 'focus', () => { ambLocalBlur = false; activity(); sync(); });
+  if (reducedMotion) lOn(reducedMotion, 'change', () => { activity(); sync(); });
   lOn(window, 'resize', () => { ambRect = null; dotRedraw = true; queueSync(); });
 
+  const syncMarker = '[data-composer-placement],' + PHASE_MARKER;
+  const affectsPhase = node => node.nodeType === 1 && (node.matches(syncMarker) ||
+    (node.childElementCount && node.querySelector(syncMarker)));
   const mo = new MutationObserver((ms) => {
     if (dead || !isEnabled()) return;
     let shouldSync = false;
@@ -1056,26 +1160,37 @@ function createLivingFx({ prefs, getPolarity, isEnabled, isHomeActive, playHostA
             if (prefs.celebrate && !isPaused()) pulseClass(bub, 'ag-br-lv-msg-launch', 420);
           }
         }
-        if (node.matches?.('[data-composer-placement],button') || node.querySelector?.('[data-composer-placement="thread"],[data-composer-placement="home"]')) {
+        if (affectsPhase(node) || (m.target.closest?.('[data-composer-placement]') &&
+            (node.matches('button') || node.querySelector('button')))) {
           shouldSync = true;
         }
       }
+      if (m.removedNodes?.length && [...m.removedNodes].some(affectsPhase)) shouldSync = true;
+      if (m.type === 'childList' && m.target.matches?.('[data-activity-title]')) shouldSync = true;
       if (m.removedNodes?.length && m.target?.closest?.('[data-composer-placement]') &&
           [...m.removedNodes].some(node => node.matches?.('button:not([data-cb-orb-btn])') || node.querySelector?.('button:not([data-cb-orb-btn])'))) shouldSync = true;
-      if (m.type === 'attributes' && m.target?.nodeType === 1 && m.target.tagName === 'BUTTON') {
-        if (m.target.closest?.('[data-composer-placement]')) shouldSync = true;
+      if (m.type === 'attributes' && !m.target.closest?.('.ag-br-orb-slot')) {
+        if (m.target.closest?.('[data-composer-placement]') || m.target.matches(PHASE_MARKER + ',[data-activity-text-slot]') ||
+            /^(data-(?:codex-approval-surface|codex-composer-request|composer-request-card|activity-inline|activity-disclosure|in-progress-fixed-content|question-for-user))$/.test(m.attributeName)) shouldSync = true;
       }
     }
     if (shouldSync) queueSync();
   });
-  mo.observe(doc.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-label', 'disabled', 'aria-disabled', 'data-stop-response', 'type'] });
+  mo.observe(doc.body, { childList: true, subtree: true, attributes: true, attributeFilter: [
+    'aria-label','aria-labelledby','title','disabled','aria-disabled','data-stop-response','type','aria-busy','hidden','aria-hidden','data-preview',
+    'data-codex-approval-surface','data-codex-composer-request','data-composer-request-card','data-activity-inline',
+    'data-activity-disclosure','data-in-progress-fixed-content','data-question-for-user',
+  ] });
 
   scheduleHourChime();
 
   function sync() {
     if (dead) return;
-    html.toggleAttribute('data-cb-host-paused', Boolean(prefs.paused));
+    if (!isEnabled() || !prefs.idlePause) {
+      clearTimeout(idleTimer); idleTimer = 0; inactive = false;
+    } else if (!idleTimer && !inactive) activity();
     if (!isEnabled()) {
+      html.removeAttribute('data-cb-host-paused');
       if (styleEl.isConnected) styleEl.remove();
       unmountAmbient();
       clearOrbs();
@@ -1086,6 +1201,7 @@ function createLivingFx({ prefs, getPolarity, isEnabled, isHomeActive, playHostA
     dotRedraw = true;
     syncAmbient();
     syncOrbs();
+    syncMotion();
   }
 
   return {
@@ -1095,8 +1211,10 @@ function createLivingFx({ prefs, getPolarity, isEnabled, isHomeActive, playHostA
       ambientMounted: Boolean(ambHost?.isConnected),
       ambientDots: dotField?.n || 0,
       ambientRunning: ambRunning,
+      motionPaused: Boolean(isPaused()),
+      inactive,
       orbCount: orbSlots.size,
-      orbStates: [...orbSlots.values()].map((s) => ({ placement: s.isH ? 'home' : 'thread', state: s.st })),
+      orbStates: [...orbSlots.values()].map((s) => ({ placement: s.isH ? 'home' : 'thread', state: s.st, phase: s.phase || '' })),
       orbDraws: orbDrawCount,
       orbGlError: sharedGl?.gl ? sharedGl.gl.getError() : 0,
     }),
@@ -1107,6 +1225,7 @@ function createLivingFx({ prefs, getPolarity, isEnabled, isHomeActive, playHostA
       mo.disconnect();
       if (syncPending) cancelAnimationFrame(syncPending);
       if (hourTimer) clearTimeout(hourTimer);
+      clearTimeout(idleTimer);
       unmountAmbient();
       clearOrbs();
       destroySharedGl();

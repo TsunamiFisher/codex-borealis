@@ -27,6 +27,205 @@ function createShell({ prefs, getPolarity, onPresetChange, onPolarityChange, onP
   let lastHostArgs = null;
   let posTimer = 0;
 
+  // Wallpaper Monet color harmony & optional frosted chat backdrop
+  const TINT_LS_KEY = 'codex-borealis:wall-tint-v1';
+  const BACKDROP_DB = 'codex-borealis:wall-backdrop-v1';
+  const MONET_VARS = [
+    '--br-bg', '--br-side', '--br-ink', '--br-card', '--br-ac', '--br-soft', '--br-code', '--br-hi', '--br-wall-wave',
+    '--br-wall-grad-a', '--br-wall-grad-b', '--br-wall-grad-c',
+    '--br-wall-side-a', '--br-wall-side-b',
+    '--br-wall-glow-1', '--br-wall-glow-2',
+    '--br-wall-bubble', '--br-wall-rim',
+  ];
+  let wallTheme = null;
+  let chatWallSurf = null;
+  let chatWallHost = null;
+  let chatWallImg = null;
+
+  function backdropStore(value) {
+    const writing = value !== undefined;
+    return new Promise((resolve) => {
+      try {
+        const req = window.indexedDB.open(BACKDROP_DB, 1);
+        req.onupgradeneeded = () => req.result.createObjectStore('still');
+        req.onerror = req.onblocked = () => resolve(null);
+        req.onsuccess = () => {
+          const db = req.result;
+          try {
+            const tx = db.transaction('still', writing ? 'readwrite' : 'readonly');
+            const store = tx.objectStore('still');
+            const op = writing ? (value ? store.put(value, 'last') : store.clear()) : store.get('last');
+            tx.oncomplete = () => { db.close(); resolve(op.result || null); };
+            tx.onabort = () => { db.close(); resolve(null); };
+          } catch { db.close(); resolve(null); }
+        };
+      } catch { resolve(null); }
+    });
+  }
+
+  try {
+    const rawTint = window.localStorage.getItem(TINT_LS_KEY);
+    if (rawTint && rawTint.length <= 256) {
+      const parsed = JSON.parse(rawTint);
+      if (parsed && typeof parsed === 'object' && isMediaWall(parsed.wall) &&
+          Number.isFinite(parsed.h) && Number.isFinite(parsed.chroma)) {
+        wallTheme = {
+          wall: parsed.wall,
+          seed: {
+            h: ((Math.round(parsed.h) % 360) + 360) % 360,
+            chroma: Math.min(1, Math.max(0, Number(parsed.chroma))),
+            h2: Number.isFinite(parsed.h2) ? ((Math.round(parsed.h2) % 360) + 360) % 360 : parsed.h,
+            chroma2: Number.isFinite(parsed.chroma2) ? Math.min(1, Math.max(0, Number(parsed.chroma2))) : Math.min(1, Math.max(0, Number(parsed.chroma) * 0.88)),
+          },
+          backdropUrl: '',
+          land: typeof parsed.land === 'string' && /^[0-3]$/.test(parsed.land) ? parsed.land : '',
+        };
+      }
+    }
+  } catch {}
+
+  if (wallTheme && !wallTheme.backdropUrl && !wallTheme.land) {
+    backdropStore().then((saved) => {
+      if (disposed || !saved || typeof saved !== 'object' || !wallTheme || wallTheme.backdropUrl) return;
+      if (saved.wall === wallTheme.wall && typeof saved.url === 'string' && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(saved.url) && saved.url.length <= 350000) {
+        wallTheme.backdropUrl = saved.url;
+        syncWallTheme();
+      }
+    }).catch(() => {});
+  }
+
+  function clearMonetVars() {
+    for (const k of MONET_VARS) html.style.removeProperty(k);
+    html.removeAttribute('data-br-wall-tint');
+  }
+
+  function unmountChatWall() {
+    if (chatWallSurf) {
+      chatWallSurf.removeAttribute('data-cb-chat-wall');
+      chatWallSurf = null;
+    }
+    if (chatWallHost) chatWallHost.remove();
+  }
+
+  function currentMonet() {
+    if (!enabled) return null;
+    if (!isMediaWall(prefs.wall)) return null;
+    const scope = prefs.wallScope || 'tint';
+    if (scope === 'home') return null;
+    if (!wallTheme?.seed || wallTheme.wall !== prefs.wall) return null;
+    const pol = getPolarity ? getPolarity() : (prefs.preset === 'deep_night' ? 'dark' : 'light');
+    return buildMonetPalette(wallTheme.seed, pol);
+  }
+
+  function syncWallTheme() {
+    const monet = currentMonet();
+    if (monet) {
+      html.setAttribute('data-br-wall-tint', '1');
+      html.style.setProperty('--br-bg', monet.bg);
+      html.style.setProperty('--br-side', monet.side);
+      html.style.setProperty('--br-ink', monet.ink);
+      html.style.setProperty('--br-card', monet.card);
+      html.style.setProperty('--br-ac', monet.accent);
+      html.style.setProperty('--br-soft', monet.soft);
+      html.style.setProperty('--br-code', monet.code);
+      html.style.setProperty('--br-hi', monet.hi);
+      html.style.setProperty('--br-wall-wave', monet.wave);
+      html.style.setProperty('--br-wall-grad-a', monet.gradA);
+      html.style.setProperty('--br-wall-grad-b', monet.gradB);
+      html.style.setProperty('--br-wall-grad-c', monet.gradC);
+      html.style.setProperty('--br-wall-side-a', monet.sideA);
+      html.style.setProperty('--br-wall-side-b', monet.sideB);
+      html.style.setProperty('--br-wall-glow-1', monet.glow1);
+      html.style.setProperty('--br-wall-glow-2', monet.glow2);
+      html.style.setProperty('--br-wall-bubble', monet.bubble);
+      html.style.setProperty('--br-wall-rim', monet.rim);
+    } else {
+      clearMonetVars();
+    }
+
+    const wantExtend =
+      enabled &&
+      !active &&
+      isMediaWall(prefs.wall) &&
+      prefs.wallScope === 'extend' &&
+      wallTheme &&
+      wallTheme.wall === prefs.wall &&
+      (Boolean(wallTheme.backdropUrl) || Boolean(wallTheme.land));
+
+    if (!wantExtend) {
+      unmountChatWall();
+      return;
+    }
+
+    const threadComp = [...document.querySelectorAll('[data-composer-placement="thread"]')].find(
+      (x) => x.clientWidth > 0 && x.clientHeight > 0 && !x.closest('[data-app-shell-active-page="false"],[hidden]')
+    );
+    const surf = threadComp?.closest?.('[data-app-shell-main-surface]') || null;
+    const hasVisibleDot = Boolean(surf && [...surf.querySelectorAll('.messaging-root')].some(
+      (m) => m.clientWidth > 0 && m.clientHeight > 0 && !m.closest('[data-app-shell-active-page="false"],[hidden]')
+    ));
+    if (!surf || hasVisibleDot) {
+      unmountChatWall();
+      return;
+    }
+
+    if (chatWallSurf !== surf) {
+      unmountChatWall();
+      chatWallSurf = surf;
+      chatWallSurf.setAttribute('data-cb-chat-wall', '1');
+      if (!chatWallHost) {
+        chatWallHost = el(document, 'div', 'cb-chat-wall');
+        chatWallHost.setAttribute('aria-hidden', 'true');
+        chatWallImg = el(document, 'div', 'cb-chat-wall-img');
+        chatWallHost.append(chatWallImg);
+      }
+      chatWallSurf.insertBefore(chatWallHost, chatWallSurf.firstChild);
+    }
+
+    const posMap = { top: '50% 20%', bottom: '50% 80%', center: '50% 50%' };
+    const strength = Number.isFinite(prefs.strength) ? prefs.strength : 65;
+    const op = (0.18 + (strength / 100) * 0.28).toFixed(3);
+    chatWallHost.style.setProperty('--cb-chat-op', op);
+    chatWallHost.style.setProperty('--cb-chat-pos', posMap[prefs.wallPos] || '50% 50%');
+    chatWallImg.dataset.land = wallTheme.land || '';
+    chatWallImg.style.backgroundImage = wallTheme.backdropUrl ? 'url("' + wallTheme.backdropUrl + '")' : '';
+  }
+
+  function setWallTheme(next) {
+    if (!next || typeof next !== 'object') {
+      wallTheme = null;
+      try { window.localStorage.removeItem(TINT_LS_KEY); } catch {}
+      backdropStore(null).catch(() => {});
+      syncWallTheme();
+      return;
+    }
+    const prev = wallTheme;
+    const targetWall = next.wall || prefs.wall;
+    const nextBackdrop = typeof next.backdropUrl === 'string' && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(next.backdropUrl) && next.backdropUrl.length <= 350000
+      ? next.backdropUrl : '';
+    wallTheme = {
+      wall: targetWall,
+      seed: next.seed || (prev && prev.wall === targetWall ? prev.seed : null),
+      backdropUrl: nextBackdrop,
+      land: typeof next.land === 'string' && /^[0-3]$/.test(next.land) ? next.land : '',
+    };
+    if (wallTheme.seed) {
+      try {
+        window.localStorage.setItem(TINT_LS_KEY, JSON.stringify({
+          wall: wallTheme.wall,
+          h: wallTheme.seed.h,
+          chroma: wallTheme.seed.chroma,
+          h2: wallTheme.seed.h2,
+          chroma2: wallTheme.seed.chroma2,
+          land: wallTheme.land,
+        }));
+      } catch {}
+    }
+    if (nextBackdrop) backdropStore({ wall: targetWall, url: nextBackdrop }).catch(() => {});
+    else if (wallTheme.land) backdropStore(null).catch(() => {});
+    syncWallTheme();
+  }
+
   const silentPrism = {
     enabled: false, language: 'auto', themeMode: 'auto', darkPalette: 'obsidian', lightPreset: 'crystal', accent: 'follow',
     autoTint: false, liquidGlass: false, glassStrength: 0, intensity: 0, ripple: 'off', dockWidth: 424, hiddenTabs: [], keepOpen: false,
@@ -316,6 +515,8 @@ function createShell({ prefs, getPolarity, onPresetChange, onPolarityChange, onP
   function off(keepSwitch = true) {
     popup(false);
     clearTimeout(posTimer);
+    clearMonetVars();
+    unmountChatWall();
     for (const s of original.keys()) s.disabled = original.get(s);
     original.clear();
     sheet = null;
@@ -354,6 +555,7 @@ function createShell({ prefs, getPolarity, onPresetChange, onPolarityChange, onP
     attach();
     if (home !== !!active) { home = !!active; popup(false); }
     trigger.hidden = home;
+    syncWallTheme();
   }
 
   const watch = new MutationObserver((ms) => {
@@ -368,9 +570,13 @@ function createShell({ prefs, getPolarity, onPresetChange, onPolarityChange, onP
 
   return {
     sync,
+    setWallTheme,
+    currentMonet,
     info: () => ({
       palette: prefs.preset,
       polarity: getPolarity ? getPolarity() : (prefs.preset === 'deep_night' ? 'dark' : 'light'),
+      wallTint: html.hasAttribute('data-br-wall-tint'),
+      chatWall: Boolean(chatWallHost?.isConnected),
       skinPaused: !!sheet?.disabled,
       prismStopped: prismPaused,
       standaloneDock: Boolean(ownHost?.isConnected),

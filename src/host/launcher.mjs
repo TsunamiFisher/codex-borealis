@@ -174,6 +174,18 @@ export async function findActiveReachablePort(explicitPort = null) {
   return null;
 }
 
+// Only probe registered loopback endpoints. A stale port must not add a
+// separate 2.5 s timeout per launcher to the Windows sign-in deadline.
+async function findLoginPort(port) {
+  const candidates = discoverCdpCandidates(port);
+  if (port || process.env.CODEX_BOREALIS_CDP_PORT) {
+    const first = candidates.find(c => c.source === 'explicit');
+    return first && await isCodexCdpReachable(first.port) ? first : null;
+  }
+  const ready = await Promise.all(candidates.map(c => isCodexCdpReachable(c.port)));
+  return candidates.find((_, i) => ready[i]) || null;
+}
+
 // Match the desktop entry points above. The bundled CLI uses the same
 // executable name in app\resources, and renderers lack the main window's flags.
 export const desktopProcessQuery = String.raw`
@@ -199,11 +211,21 @@ export function hasRunningCodexWithoutCdp() {
   }
 }
 
-export async function launchCodexDesktop({ port = null } = {}) {
-  const existing = await findActiveReachablePort(port);
+export async function launchCodexDesktop({ port = null, signIn = false } = {}) {
+  const existing = await (signIn ? findLoginPort(port) : findActiveReachablePort(port));
   if (existing) return { ok: true, reused: true, port: existing.port, source: existing.source };
 
   if (hasRunningCodexWithoutCdp()) {
+    // The normal main process may appear before another sign-in item writes
+    // its port. Never restart, close, or launch over the existing session.
+    if (signIn) {
+      const until = Date.now() + 20000;
+      while (Date.now() < until) {
+        await new Promise(resolve => setTimeout(resolve, 800));
+        const ready = await findLoginPort(port);
+        if (ready) return { ok: true, reused: true, port: ready.port, source: ready.source };
+      }
+    }
     return {
       ok: false,
       reused: false,
@@ -225,6 +247,12 @@ export async function launchCodexDesktop({ port = null } = {}) {
     };
   }
 
+  // A second login item can finish starting Codex during desktop discovery.
+  const sharedLogin = signIn && !port && !process.env.CODEX_BOREALIS_CDP_PORT;
+  if (sharedLogin) {
+    const ready = await findLoginPort();
+    if (ready) return { ok: true, reused: true, port: ready.port, source: ready.source };
+  }
   const chosenPort = parsePort(port) || (await findFreeLoopbackPort());
   const spawned = spawnDetachedProcess(
     bin.exe,
@@ -233,17 +261,19 @@ export async function launchCodexDesktop({ port = null } = {}) {
   );
   writeLauncherCdpState(chosenPort, spawned.pid);
 
-  const deadline = Date.now() + 12000;
-  let reachable = false;
+  const deadline = Date.now() + (signIn ? 25000 : 12000);
+  let polls = 0;
   while (Date.now() < deadline) {
     await new Promise((r) => setTimeout(r, 400));
     if (await isCodexCdpReachable(chosenPort)) {
-      reachable = true;
-      break;
+      return { ok: true, reused: false, port: chosenPort, pid: spawned.pid, source: bin.source, reachable: true };
+    }
+    // If another launcher won the single-instance race, reuse its validated
+    // window. Never spawn a second time or override an explicitly chosen port.
+    if (sharedLogin && ++polls % 3 === 0) {
+      const ready = await findLoginPort();
+      if (ready) return { ok: true, reused: true, port: ready.port, source: ready.source };
     }
   }
-  if (!reachable) {
-    return { ok: false, reachable: false, error: 'Codex did not expose an accessible window. Save work, fully quit Codex and retry Start-Borealis.cmd.' };
-  }
-  return { ok: true, reused: false, port: chosenPort, pid: spawned.pid, source: bin.source, reachable };
+  return { ok: false, reachable: false, error: 'Codex did not expose an accessible window. Save work, fully quit Codex and retry Start-Borealis.cmd.' };
 }

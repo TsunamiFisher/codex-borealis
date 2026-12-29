@@ -1,8 +1,14 @@
 // GPL-3.0-only. The daemon owns shutdown. Never signal a PID read from disk.
 import net from 'node:net';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createHash, randomUUID } from 'node:crypto';
 import { getRuntimePaths, APP_VERSION } from './config.mjs';
+
+// Distinguish a managed installation from an unrelated portable copy using the same pipe.
+const root = fileURLToPath(new URL('../../', import.meta.url));
+export const installationId = createHash('sha256')
+  .update(process.platform === 'win32' ? root.toLowerCase() : root).digest('hex');
 
 function endpoint() {
   const { dir } = getRuntimePaths();
@@ -26,7 +32,7 @@ function readLine(socket, handle) {
 }
 
 export async function listenControl(onStop) {
-  const identity = { pid: process.pid, version: APP_VERSION, instance: randomUUID() };
+  const identity = { pid: process.pid, version: APP_VERSION, instance: randomUUID(), installationId };
   let closing = false;
   const server = net.createServer(socket => {
     socket.setTimeout(5000, () => socket.destroy());
